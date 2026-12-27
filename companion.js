@@ -47,9 +47,26 @@
     box(19 + beat, 20, 5, 2, mint)
     box(26, 10, 17, 13)
     box(27, 11, 15, 10, '#454266')
-    const color = { read: light, edit: mint, command: gold, reply: '#aba5ff', web: '#60ceff', agent: pink }[state]
+    const color = { reply: '#aba5ff', web: '#60ceff', agent: pink }[state]
     if (state === 'thinking') {
       for (let i = 0; i < 3; i++) box(29 + i * 4, 16 - Number(tick % 3 === i), 2, 2, light)
+    } else if (state === 'read') {
+      // Open book with a turning page.
+      box(28, 13, 6, 6, light)
+      box(35, 13, 6, 6, light)
+      box(34 - beat, 12, 1, 6, mint)
+      for (const x of [29, 36]) box(x, 15, 4, 1)
+    } else if (state === 'web') {
+      box(28, 12, 13, 2, color)
+      box(30 + beat, 15, 5, 5, color)
+      box(31 + beat, 16, 3, 3)
+      box(35 + beat, 19, 2, 2, light)
+    } else if (state === 'edit') {
+      box(28, 14, 3, 1, pink)
+      box(33, 14, 7 - beat * 3, 1, pink)
+      box(28, 18, 3, 1, mint)
+      box(29, 17, 1, 3, mint)
+      box(33, 18, 4 + beat * 3, 1, mint)
     } else if (state === 'command') {
       box(29, 13, 2, 1, gold)
       box(31, 14, 1, 1, gold)
@@ -57,8 +74,7 @@
       if (!beat) box(34, 16, 4, 1, light)
     } else {
       for (let i = 0; i < 3; i++)
-        box(29, 13 + 3 * i, 5 + (tick + i * 3) % 7, 1, state === 'edit' && !i ? pink : color)
-      if (state === 'web') box(27, 11, 15, 1, color)
+        box(29, 13 + 3 * i, 5 + (tick + i * 3) % 7, 1, color)
       if (state === 'agent') {
         box(42, 14 - beat, 10, 8)
         box(43, 15 - beat, 8, 6, pink)
@@ -71,16 +87,28 @@
     if (form.querySelector('[aria-label="Approve"], [data-approval-detail]')) return 'approval'
     if (!form.querySelector('[aria-label="Stop generation"], [title="Stop generation"], [aria-label="Stopping"]')) return 'idle'
     const rows = document.querySelectorAll('[data-timeline-row-kind]')
-    const row = rows[rows.length - 1]
+    // T3 can append a timer after the active tool or streaming reply.
+    let i = rows.length - 1
+    while (i >= 0 && rows[i].dataset.timelineRowKind === 'working') i--
+    const row = rows[i]
     if (row?.dataset.messageRole === 'assistant') return 'reply'
-    if (row?.dataset.timelineRowKind !== 'work') return 'thinking'
-    const label = row.textContent.slice(-240)
+    if (!row || row.dataset.messageRole === 'user' ||
+        !['work', 'work-live', 'work-toggle'].includes(row.dataset.timelineRowKind)) return 'thinking'
+    const entries = row.querySelectorAll('[data-work-entry-id], [data-v2-item-type]')
+    const entry = entries[entries.length - 1] ?? row
+    const type = entry.dataset.v2ItemType
+    if (type === 'file_change') return 'edit'
+    if (type === 'file_search') return 'read'
+    if (type === 'web_search') return 'web'
+    if (type === 'subagent') return 'agent'
+    const label = [entry.getAttribute('aria-label'), entry.title, entry.textContent.slice(0, 240)].join(' ')
+    if (type === 'command_execution' && !/\b(reading|searching|exploring)\b/i.test(label)) return 'command'
     for (const [pattern, state] of [
-      [/\b(agent|subagent|delegating)\b/i, 'agent'],
-      [/\b(web|browsing|fetching)\b/i, 'web'],
-      [/\b(editing|edited|patch|writing|creating)\b/i, 'edit'],
-      [/\b(read|reading|searching|exploring)\b/i, 'read'],
-      [/\b(running|ran|command|terminal|shell)\b/i, 'command'],
+      [/\b(agents?|subagents?|delegating|delegated)\b/i, 'agent'],
+      [/\b(web|browsing|fetching|websearch|webfetch)\b/i, 'web'],
+      [/\b(edit|editing|edited|patch|write|writing|creating|created|wrote)\b/i, 'edit'],
+      [/\b(read|reading|searching|searched|exploring|explored|grep|glob)\b/i, 'read'],
+      [/\b(running|ran|commands?|terminal|shell|bash)\b/i, 'command'],
     ]) if (pattern.test(label)) return state
     return 'thinking'
   }

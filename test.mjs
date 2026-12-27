@@ -46,6 +46,24 @@ try {
   }
   await page.locator('div').evaluate(row => row.dataset.messageRole = 'assistant')
   await wait('reply')
+  const timeline = page.locator('div').first()
+  await timeline.evaluate(row => {
+    delete row.dataset.messageRole
+    row.dataset.timelineRowKind = 'work-live'
+    row.innerHTML = '<span data-v2-item-type="web_search">old</span><span data-work-entry-id="2"></span>'
+    row.insertAdjacentHTML('afterend', '<div data-timeline-row-kind="working">Working for 8s</div>')
+  })
+  for (const [type, state] of Object.entries({file_change:'edit', file_search:'read', command_execution:'command', web_search:'web', subagent:'agent'})) {
+    await timeline.evaluate((row, type) => row.lastElementChild.dataset.v2ItemType = type, type)
+    await wait(state)
+  }
+  await timeline.evaluate(row => {
+    row.dataset.timelineRowKind = 'work-toggle'
+    row.textContent = 'Reading calculator.js'
+  })
+  await wait('read')
+  await timeline.evaluate(row => row.dataset.messageRole = 'user')
+  await wait('thinking')
   await page.locator('button').evaluate(b => b.ariaLabel = 'Approve')
   await wait('approval')
   await page.locator('button').evaluate(b => b.remove())
