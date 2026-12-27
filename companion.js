@@ -15,25 +15,122 @@
     ctx.fillRect(x, y, w, h)
   }
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  function draw(state, time) {
-    const tick = motion.matches ? 0 : Math.floor(time / 180)
+  // Only inspect the selected model control. Prompt and timeline text can mention other models.
+  function identity(form) {
+    const picker = form.querySelector('[data-chat-provider-model-picker]')
+    const label = [picker?.getAttribute('aria-label'), picker?.title, picker?.textContent].join(' ')
+    const provider = /\b(ollama|lm studio|llama\.cpp|local)\b/i.test(label) ? 'local'
+      : /\b(claude|anthropic|opus|sonnet|haiku)\b/i.test(label) ? 'claude'
+      : /\b(gemini|google)\b/i.test(label) ? 'gemini'
+      : /\b(grok|xai|x\.ai)\b/i.test(label) ? 'grok' : 'codex'
+    const model = label.match(/\b(haiku|sonnet|opus|flash|pro|mini|nano|spark|fast)\b/i)?.[1].toLowerCase() ?? 'standard'
+    const effortText = form.querySelector('[data-composer-effort-glyph]')?.closest('button')
+    const level = [effortText?.getAttribute('aria-label'), effortText?.textContent, label].join(' ')
+      .match(/\b(minimal|low|medium|x-?high|extra high|very high|high|max|ultra|ultrathink)\b/i)?.[1].toLowerCase()
+    const effort = !level ? 'medium' : /^(minimal|low|medium|high)$/.test(level) ? level : 'max'
+    return { provider, model, effort }
+  }
+
+  function character(provider, model, effort, y, tick, state) {
+    const active = state !== 'idle' && state !== 'done' && state !== 'approval'
+    const focused = effort === 'high' || effort === 'max'
+    const quick = /^(flash|haiku|mini|nano|spark|fast)$/.test(model)
+    const pulse = tick % (quick ? 4 : model === 'opus' ? 12 : 8)
+    const bounce = pulse === 1 && (quick || model === 'sonnet' || effort === 'low')
+    const lift = state === 'done' ? 0 : bounce ? 2 : provider === 'gemini' && pulse < 3 ? 1 : 0
+    const blink = tick % (quick ? 13 : 23) === 12
+    const accent = {claude:'#ff9166', gemini:'#87baff', grok:'#eceaf9', local:'#c594ff', codex:mint}[provider]
+    const trim = state === 'approval' ? pink : gold
+    ctx.save()
+    ctx.translate(0, y - lift)
+    if (provider === 'claude') {
+      // A little tide-pool crab with a sunburst crest and alternating pincers.
+      for (const x of [5, 8, 13, 16]) box(x, 14, 2, 4 - ((x + tick) % 2), accent)
+      for (const x of [0, 19]) {
+        const h = 7 - (pulse === (x ? 2 : 1) ? 2 : 0)
+        box(x, h, 4, 4, accent)
+        box(x + 1, h, 2, 2)
+        box(x + (x ? -1 : 2), h + 3, 2, 3, accent)
+      }
+      box(4, 6, 15, 9, accent)
+      box(6, 5, 11, 1, '#ffbc8c')
+      box(10, 1, 2, 4, trim)
+      box(7, 3, 2, 2, accent)
+      box(13, 3, 2, 2, accent)
+      box(10, 12, 3, 1)
+    } else if (provider === 'gemini') {
+      // Four-point comet with twin trailing sparks.
+      for (let j = 0; j < 9; j++) {
+        const w = [1,1,2,3,4,5,7,9,11][j]
+        box(11-w, j, w*2, 1, accent)
+        box(11-w, 16-j, w*2, 1, j < 6 ? '#ae92ff' : accent)
+      }
+      box(5, 7, 13, 6)
+      box(2 + pulse % 3, 14, 2, 2, trim)
+      box(18, 2 + pulse % 3, 2, 2, light)
+    } else if (provider === 'grok') {
+      // Lunar explorer with a diagonal orbit and a sceptical raised brow.
+      box(6, 2, 11, 15, accent)
+      box(3, 5, 17, 9, accent)
+      box(4, 6, 15, 7)
+      for (let j = 0; j < 5; j++) {
+        box(j*2, 16-j, 2, 1, light)
+        box(13+j*2, 5-j, 2, 1, light)
+      }
+      box(13, pulse < 3 ? 6 : 7, 3, 1, light)
+      box(8, 15, 6, 1, trim)
+    } else if (provider === 'local') {
+      // A pocket CRT with a travelling drive light.
+      box(3, 3, 17, 13, accent)
+      box(5, 5, 13, 8)
+      box(6, 16, 11, 2, '#8964c6')
+      box(5 + tick % 5 * 2, 14, 2, 1, trim)
+      box(5, 1, 3, 2, accent)
+      box(15, 1, 3, 2, accent)
+    } else {
+      box(10, 2, 2, 4)
+      box(9, 0, 4, 3, trim)
+      box(3, 4, 16, 10)
+      box(2, 6, 18, 6)
+      box(4, 5, 14, 8, mint)
+      box(5, 5, 7, 1, light)
+      box(6, 7, 12, 5)
+      box(5, 14, 13, 4)
+      box(7, 14, 9, 3, mint)
+      box(9 + (active ? tick % 4 : 1), 15, 3, 1, gold)
+    }
+    const glasses = model === 'opus' || model === 'pro'
+    if (glasses) {
+      const frame = provider === 'claude' ? ink : gold
+      const adjust = pulse === 1 ? -1 : 0
+      for (const x of [7, 13]) {
+        box(x, 7 + adjust, 5, 5, frame)
+        box(x+1, 8 + adjust, 3, 3, '#454266')
+      }
+      box(12, 9 + adjust, 1, 1, frame)
+    }
+    for (const x of [9, 14]) box(x, 9, 2, blink ? 1 : 2, provider === 'claude' && !glasses ? ink : light)
+    if (focused && active) {
+      // Concentration marks remain visible even with reduced motion.
+      box(18, 1, 1, 3, gold)
+      box(20, 0, 1, 2, gold)
+      if (effort === 'max') box(22, 2, 1, 2, pink)
+    }
+    ctx.restore()
+    return accent
+  }
+
+  function draw(state, time, { provider, model, effort }) {
+    const pace = { minimal: 100, low: 130, medium: 180, high: 225, max: 270 }[effort]
+    const speed = /^(flash|haiku|mini|nano|spark|fast)$/.test(model) ? 0.8
+      : /^(opus|pro)$/.test(model) ? 1.2 : 1
+    const tick = motion.matches ? 0 : Math.floor(time / (pace * speed))
     const beat = tick % 2
     const idle = state === 'idle'
     const done = state === 'done'
     const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
     ctx.clearRect(0, 0, 52, 24)
-    // Mica, a mint-coloured pocket robot with an amber signal antenna.
-    box(10, y + 2, 2, 4)
-    box(9, y, 4, 3, state === 'approval' ? pink : gold)
-    box(3, y + 4, 16, 10)
-    box(2, y + 6, 18, 6)
-    box(4, y + 5, 14, 8, mint)
-    box(5, y + 5, 7, 1, light)
-    box(6, y + 7, 12, 5)
-    for (const x of [9, 14]) box(x, y + 9, 2, idle && tick % 22 === 0 ? 1 : 2, light)
-    box(5, y + 14, 13, 4)
-    box(7, y + 14, 9, 3, mint)
-    box(10, y + 15, 3, 1, gold)
+    const accent = character(provider, model, effort, y, tick, state)
     if (idle || done || state === 'approval') {
       if (idle) return
       for (const x of done ? [1, 22, 30] : [23]) {
@@ -44,12 +141,12 @@
       return
     }
     box(18, 22, 25, 2)
-    box(19 + beat, 20, 5, 2, mint)
+    box(19 + beat, 20, 5, 2, accent)
     box(26, 10, 17, 13)
     box(27, 11, 15, 10, '#454266')
     const color = { reply: '#aba5ff', web: '#60ceff', agent: pink }[state]
     if (state === 'thinking') {
-      for (let i = 0; i < 3; i++) box(29 + i * 4, 16 - Number(tick % 3 === i), 2, 2, light)
+      for (let i = 0; i < 3; i++) box(29 + i * 4, (tick % 3 === i ? 15 : 16), 2, 2, light)
     } else if (state === 'read') {
       // Open book with a turning page.
       box(28, 13, 6, 6, light)
@@ -113,7 +210,7 @@
     return 'thinking'
   }
 
-  let last = 'idle', route, until = 0
+  let currentProfile, last = 'idle', route, until = 0
   function refresh() {
     if (document.hidden) return
     const form = document.querySelector('[data-chat-composer-form]')
@@ -138,8 +235,16 @@
     route = location.href
     last = state
     pet.dataset.busyT3 = now < until ? 'done' : state
-    draw(pet.dataset.busyT3, now)
+    const profile = currentProfile = identity(form)
+    for (const [key, value] of Object.entries(profile))
+      if (pet.dataset[key] !== value) pet.dataset[key] = value
+    draw(pet.dataset.busyT3, now, profile)
   }
   refresh()
   setInterval(refresh, 180)
+  // Keep fast gestures smooth without scanning the timeline more frequently.
+  setInterval(() => {
+    if (!document.hidden && pet.isConnected && !motion.matches)
+      draw(pet.dataset.busyT3, performance.now(), currentProfile)
+  }, 80)
 })()

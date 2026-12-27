@@ -38,6 +38,28 @@ try {
     canvas.style.pointerEvents = 'none'
     return visible
   }), 'Composer backdrop covers the companion')
+  const picker = page.locator('[data-chat-provider-model-picker]')
+  await page.locator('form').evaluate(form => form.insertAdjacentHTML('beforeend',
+    '<span data-chat-provider-model-picker></span><textarea>Claude Opus High</textarea>'))
+  await page.emulateMedia({reducedMotion:'reduce'})
+  const sprites = new Set()
+  for (const [label, provider, model, effort] of [
+    ['Sonnet 4.6, Low', 'claude', 'sonnet', 'low'],
+    ['Claude Opus 4.6, High', 'claude', 'opus', 'high'],
+    ['Gemini Flash, Minimal', 'gemini', 'flash', 'minimal'],
+    ['Grok Fast, Max', 'grok', 'fast', 'max'],
+    ['Ollama Local', 'local', 'standard', 'medium'],
+    ['GPT-5 mini, Extra High', 'codex', 'mini', 'max'],
+  ]) {
+    await picker.evaluate((el, name) => el.setAttribute('aria-label', name), label)
+    const canvas = page.locator(`canvas[data-provider="${provider}"][data-model="${model}"][data-effort="${effort}"]`)
+    await canvas.waitFor({ timeout: 2000 })
+    sprites.add(await canvas.evaluate(c => c.toDataURL()))
+  }
+  assert.equal(sprites.size, 6)
+  await picker.evaluate(el => el.remove())
+  await page.locator('canvas[data-provider="codex"][data-model="standard"][data-effort="medium"]').waitFor({timeout:2000})
+  await page.emulateMedia({reducedMotion:'no-preference'})
   await page.locator('button').evaluate(b => b.ariaLabel = 'Stop generation')
   await wait('thinking')
   for (const [label, state] of Object.entries({Editing:'edit',Reading:'read',Running:'command',Web:'web',Subagent:'agent'})) {

@@ -25,3 +25,11 @@ The builder checks the entry script and composer marker before copying. It repla
 Run `npm ci && node test.mjs` with Chromium installed. Set CHROMIUM to a local Chromium executable if needed. Tests use a real client build and simulated composer controls.
 
 The locally generated frontend includes T3 Code under its [MIT licence](T3-LICENSE). Keep upstream notices with copies. This independent project does not include Busy Clawd assets or imply endorsement.
+
+## Characters and effort
+
+The companion follows the composer's model picker. Claude gets a coral crab, Gemini a floating star, Grok a lunar explorer and explicitly labelled local models a purple CRT. Codex keeps Mica. Unknown or numeric-only labels also use Mica. This is a visual interpretation of model names, not a measurement of model behaviour or reasoning. The feature never changes the model or effort.
+
+Sonnet bounces, Haiku and Flash move briskly, and Opus and Pro adjust their glasses. Higher effort slows the gestures and adds concentration marks during work. Hidden or unrecognised effort defaults to medium. Reduced motion keeps the sprite still. Labels vary by provider and language, so a missing name or custom alias can prevent a match.
+
+To update an existing Mac install, run `git pull --ff-only && sh install.sh` in this checkout. The LaunchAgent tracks T3 updates only.
