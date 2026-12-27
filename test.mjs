@@ -116,12 +116,40 @@ try {
     row.setAttribute('aria-current', 'page')
     row.setAttribute('aria-label', 'Working notes, Project')
   })
-  await icon('codex', 'idle')
+  const first = page.locator('[data-sidebar-row]').first()
+  const hidden = () => first.locator('[data-busy-sidebar]').waitFor({state:'detached',timeout:2000})
+  await hidden()
+  const petCanvas = page.locator('[data-busy-t3]')
+  await first.evaluate(row => row.insertAdjacentHTML('beforeend', '<span role="img" aria-label="2 subagents running">2</span>'))
+  await icon('codex', 'agent')
+  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 68)
+  await page.locator('form').evaluate(form => form.insertAdjacentHTML('beforeend', '<button aria-label="Stop generation"></button>'))
+  await timeline.evaluate(row => {
+    delete row.dataset.messageRole
+    row.textContent = 'Editing'
+  })
+  await wait('edit')
+  assert.ok(await petCanvas.evaluate(c => c.getContext('2d').getImageData(57, 17, 1, 1).data[3] > 0))
+  await first.locator('[role="img"]').evaluate(el => el.remove())
+  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 52)
+  await page.locator('form button').evaluate(el => el.remove())
+  await hidden()
+  await page.locator('form').evaluate(form => {
+    form.__reactFiber$test = {memoizedProps:{activeThread:{pendingBackgroundTasks:[{kind:'subagent'}]}}}
+  })
+  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 56)
+  await page.locator('form').evaluate(form => delete form.__reactFiber$test)
+  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 52)
   await page.locator('[data-sidebar-row]').first().evaluate(row => {
     row.removeAttribute('aria-current')
+    row.setAttribute('aria-label', 'Working notes, Working, Project')
     row.__reactFiber$test.return.memoizedProps.thread.modelSelection.model = 'ollama'
   })
-  await icon('local', 'idle')
+  await icon('local', 'thinking')
+  assert.ok(await first.evaluate(row => {
+    const icon = row.querySelector('canvas')
+    return row.lastElementChild === icon && Math.abs(icon.getBoundingClientRect().right - row.getBoundingClientRect().right) < 1
+  }))
   assert.equal(await page.locator('[data-busy-sidebar]').count(), 3)
   const firstIcon = page.locator('[data-busy-sidebar]').first()
   assert.equal(await firstIcon.evaluate(el => getComputedStyle(el).pointerEvents), 'none')

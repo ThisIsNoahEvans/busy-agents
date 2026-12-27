@@ -125,7 +125,7 @@
       return accent
     }
 
-    function draw(state, time, { provider, model, effort }) {
+    function draw(state, time, { provider, model, effort }, helpers = 0) {
       const pace = { minimal: 100, low: 130, medium: 180, high: 225, max: 270 }[effort]
       const speed = /^(flash|haiku|mini|nano|spark|fast)$/.test(model) ? 0.8
         : /^(opus|pro)$/.test(model) ? 1.2 : 1
@@ -134,7 +134,16 @@
       const idle = state === 'idle'
       const done = state === 'done'
       const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
-      ctx.clearRect(0, 0, 52, 24)
+      ctx.clearRect(0, 0, ctx.canvas.width, 24)
+      // Keep the team visible independently of the parent's current tool.
+      const start = idle || done || state === 'question' || state === 'approval' ? 35 : 44
+      for (let i = 0; i < helpers; i++) {
+        const x = start + i * 12
+        const y = 15 - (tick + i) % 2
+        box(x, y, 10, 9)
+        box(x + 1, y + 1, 8, 6, [pink, gold, light][i % 3])
+        for (const eye of [3, 6]) box(x + eye, y + 3, 1, 2)
+      }
       const accent = character(provider, model, effort, y, tick, state)
       if (state === 'question') {
         // A floating question mark distinguishes answers from permission prompts.
@@ -188,7 +197,7 @@
       } else {
         for (let i = 0; i < 3; i++)
           box(29, 13 + 3 * i, 5 + (tick + i * 3) % 7, 1, color)
-        if (state === 'agent') {
+        if (state === 'agent' && !helpers) {
           box(42, 14 - beat, 10, 8)
           box(43, 15 - beat, 8, 6, pink)
           for (const x of [45, 48]) box(x, 17 - beat, 1, 2)
@@ -232,6 +241,14 @@
     return 'thinking'
   }
 
+  function runningCount(thread, row) {
+    const badge = row?.querySelector('[aria-label$="subagent running"], [aria-label$="subagents running"]')
+    const pending = thread?.pendingBackgroundTasks?.filter(task => task.kind === 'subagent').length
+    return Math.max(thread?.runningSubagentCount || 0, pending || 0,
+      parseInt(badge?.getAttribute('aria-label'), 10) || 0)
+  }
+
+  let helpers = 0
   let currentProfile, last = 'idle', route, until = 0
   function refresh() {
     if (document.hidden) return
@@ -251,6 +268,17 @@
       anchor.append(pet)
     }
     const now = performance.now()
+    const selected = document.querySelector('[data-thread-item] [data-sidebar-row][aria-current="page"]')
+    const thread = threadFor(form, 'activeThread')
+    const rowThread = selected && threadFor(selected, 'thread')
+    const same = !thread?.id || !rowThread?.id || thread.id === rowThread.id
+    const count = Math.max(runningCount(thread), same ? runningCount(rowThread, selected) : 0)
+    helpers = Math.min(count, 8, Math.floor((rect.width - 110) / 24))
+    const width = Math.max(52, 44 + helpers * 12)
+    if (pet.width !== width) {
+      pet.width = width
+      pet.style.width = width * 2 + 'px'
+    }
     const state = activity(form, anchor)
     if (route !== location.href || state !== 'idle') until = 0
     else if (last !== 'idle') until = now + 1450
@@ -260,24 +288,28 @@
     const profile = currentProfile = identity(form)
     for (const [key, value] of Object.entries(profile))
       if (pet.dataset[key] !== value) pet.dataset[key] = value
-    draw(pet.dataset.busyT3, now, profile)
+    draw(pet.dataset.busyT3, now, profile, helpers)
   }
   refresh()
   setInterval(refresh, 180)
   // T3 renders the provider as an unlabelled SVG. Read the owning React row's
   // model selection, never the title or transcript, and tolerate renderer changes.
-  function rowProfile(row) {
+  function threadFor(row, prop) {
     const key = Object.keys(row).find(k => k.startsWith('__reactFiber$'))
-    if (!key) return profileFor('')
+    if (!key) return
     let fiber = row[key]
-    while (fiber && !fiber.memoizedProps?.thread?.modelSelection) fiber = fiber.return
-    if (!fiber) return profileFor('')
+    while (fiber && !fiber.memoizedProps?.[prop]) fiber = fiber.return
+    if (!fiber) return
     if (fiber.alternate) {
       let root = fiber
       while (root.return) root = root.return
       if (root.stateNode?.current === root.alternate) fiber = fiber.alternate
     }
-    const selection = fiber.memoizedProps?.thread?.modelSelection
+    return fiber.memoizedProps?.[prop]
+  }
+
+  function rowProfile(thread) {
+    const selection = thread?.modelSelection
     const options = selection?.options
     return profileFor([selection?.model, selection?.instanceId, options?.reasoningEffort, options?.effort].join(' '))
   }
@@ -307,6 +339,12 @@
       if (!bounds.width || !bounds.height || bounds.bottom < 0 || bounds.top > innerHeight) continue
       const title = row.querySelector('span.text-start.text-sm')
       if (!title) continue
+      const selected = row.matches('[aria-current="page"]') && pet.isConnected
+      const thread = threadFor(row, 'thread')
+      let state = selected && last !== 'idle' ? last : rowState(row, title)
+      if (state === 'idle' && (runningCount(thread, row) || (selected && helpers))) state = 'agent'
+      if (state === 'idle') continue
+      const profile = selected ? currentProfile : rowProfile(thread)
       live.add(row)
       let icon = icons.get(row)
       if (!icon) {
@@ -314,19 +352,17 @@
         icon.setAttribute('aria-hidden', 'true')
         icon.width = 52
         icon.height = 24
-        icon.style.cssText = 'pointer-events:none;flex:none;align-self:center;width:39px;height:18px;image-rendering:pixelated'
+        icon.style.cssText = 'pointer-events:none;flex:none;margin-left:auto;align-self:center;width:39px;height:18px;image-rendering:pixelated'
         icons.set(row, icon)
       }
-      if (icon.nextElementSibling !== title) title.before(icon)
-      const selected = row.matches('[aria-current]:not([aria-current="false"])') && pet.isConnected
-      const profile = selected ? currentProfile : rowProfile(row)
-      const state = selected ? pet.dataset.busyT3 : rowState(row, title)
+      const line = title.parentElement
+      if (line.lastElementChild !== icon) line.append(icon)
       if (icon.dataset.busySidebar !== state) icon.dataset.busySidebar = state
       if (icon.dataset.provider !== profile.provider) icon.dataset.provider = profile.provider
       paint(state, now, profile)
       const target = icon.getContext('2d')
       target.clearRect(0, 0, 52, 24)
-      target.drawImage(miniature, state === 'idle' ? 14 : 0, 0)
+      target.drawImage(miniature, 0, 0)
     }
     for (const [row, icon] of icons) {
       if (!live.has(row)) {
@@ -341,6 +377,6 @@
   // Keep fast gestures smooth without scanning the timeline more frequently.
   setInterval(() => {
     if (!document.hidden && pet.isConnected && !motion.matches)
-      draw(pet.dataset.busyT3, performance.now(), currentProfile)
+      draw(pet.dataset.busyT3, performance.now(), currentProfile, helpers)
   }, 80)
 })()
