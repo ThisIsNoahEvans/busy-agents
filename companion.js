@@ -141,7 +141,6 @@
       const idle = state === 'idle'
       const done = state === 'done'
       const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
-      ctx.clearRect(0, 0, ctx.canvas.width, 24)
       const accent = character(provider, model, effort, y, tick, state)
       if (state === 'question') {
         // A floating question mark distinguishes answers from permission prompts.

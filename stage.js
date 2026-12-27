@@ -32,6 +32,7 @@ const showcase = [
   'debug',
   'delete',
   'image',
+  'audio',
   'compact',
   'limit',
   'offline',

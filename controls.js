@@ -178,7 +178,7 @@
     const titleCase = value => value ? value[0].toUpperCase() + value.slice(1) : ''
     const nameFor = profile => [avatars[profile?.provider], profile?.model !== 'standard' && titleCase(profile?.model)].filter(Boolean).join(' ') || 'Helper'
     const activityLabel = state => ({
-      read:'Reading', edit:'Editing', command:'Running a command', question:'Awaiting an answer',
+      audio:'Listening to audio', read:'Reading', edit:'Editing', command:'Running a command', question:'Awaiting an answer',
       approval:'Awaiting approval', compact:'Compacting context', agent:'Delegating', web:'Browsing',
       reply:'Replying', done:'Complete', pr:'Pull request', limit:'Rate limited', test:'Testing'
     })[state] || titleCase(state)
