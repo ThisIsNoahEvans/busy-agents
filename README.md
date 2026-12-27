@@ -33,3 +33,9 @@ The companion follows the composer's model picker. Claude gets a coral crab, Gem
 Sonnet bounces, Haiku and Flash move briskly, and Opus and Pro adjust their glasses. Higher effort slows the gestures and adds concentration marks during work. Hidden or unrecognised effort defaults to medium. Reduced motion keeps the sprite still. Labels vary by provider and language, so a missing name or custom alias can prevent a match.
 
 To update an existing Mac install, run `git pull --ff-only && sh install.sh` in this checkout. The LaunchAgent tracks T3 updates only.
+
+## Sidebar companions
+
+Visible thread titles get a miniature companion alongside T3's native controls. The selected thread mirrors the composer. Background threads use the row's model selection and English status label for thinking, approval, questions or idle. Detailed tool activity requires opening the thread. Custom layouts without a title and rename fields are skipped.
+
+The sidebar uses an internal React row property because the provider logo has no accessible name. A T3 update can break detection. Missing model information falls back to Mica. No theme changes or extra network requests are required.
