@@ -192,7 +192,7 @@
       function update() {
         const data = typeof detail === 'function' ? detail() : detail
         if (!data) return close()
-        const fields = {Model:nameFor(data.profile), Effort:titleCase(data.profile?.effort), Activity:activityLabel(data.state)}
+        const fields = {Provider:avatars[data.profile?.provider], Model:data.modelName || nameFor(data.profile), Effort:titleCase(data.profile?.effort), Activity:activityLabel(data.state)}
         if (Number.isFinite(data.startedAt) && data.startedAt > 0) {
           const seconds = Math.max(0, Math.floor((Date.now() - data.startedAt) / 1000))
           fields.Elapsed = Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's'
