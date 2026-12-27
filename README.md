@@ -36,7 +36,9 @@ To update an existing Mac install, run `git pull --ff-only && sh install.sh` in 
 
 ## Running subagents and sidebar companions
 
-Above the prompt, helpers follow the active thread’s running count, pending subagent tasks or selected sidebar badge. They remain alongside the main activity until T3 clears those signals. Up to eight fit, with fewer on narrow windows. If T3 exposes only a delegation label, the single helper lasts for that activity.
+Above the prompt, each running helper uses its own reported execution model, then its model selection or provider if available. This uses T3’s internal active thread projection and can change between releases. Helpers with only a count or an unrecognised identity keep the small generic sprite.
+
+Helpers follow the active thread’s running count, pending subagent tasks or selected sidebar badge. They remain alongside the main activity until T3 clears those signals. Up to eight fit, with fewer on narrow windows. If T3 exposes only a delegation label, the single helper lasts for that activity.
 
 Active threads show a miniature companion at the right end of the title line. Idle threads leave no space reserved. The selected thread mirrors the composer while working. Background threads use the row's model selection, running subagent count and English status label for thinking, approval or questions. Detailed tool activity requires opening the thread. Custom layouts without a title and rename fields are skipped.
 
