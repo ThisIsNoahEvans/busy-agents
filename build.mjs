@@ -41,6 +41,7 @@ mkdirSync(out, { recursive: true })
 for (const name of readdirSync(source)) {
   if (name !== 'index.html') cpSync(join(source, name), join(out, name), { recursive: true })
 }
+cpSync(join(root, 'LICENSE'), join(out, 'BUSY-AGENTS-LICENSE'))
 cpSync(join(root, 'T3-LICENSE'), join(out, 'T3-LICENSE'))
 const file = 'busy-' + key.slice(0, 16) + '.js'
 write(join(out, file), script)

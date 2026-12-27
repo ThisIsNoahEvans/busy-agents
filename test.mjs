@@ -12,6 +12,9 @@ try {
   assert.throws(() => discover(null, out, 'darwin', out), /No T3 installation/)
   const source = discover()
   build(source)
+  for (const [file, notice] of [['BUSY-AGENTS-LICENSE', 'LICENSE'], ['T3-LICENSE', 'T3-LICENSE']]) {
+    assert.equal(readFileSync(join(out, file), 'utf8'), readFileSync(notice, 'utf8'))
+  }
   assert.equal(build(source).length, 0)
   const index = () => readFileSync(join(out, 'index.html'), 'utf8')
   const original = index()
