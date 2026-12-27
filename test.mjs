@@ -138,6 +138,38 @@ try {
     form.__reactFiber$test = {memoizedProps:{activeThread:{pendingBackgroundTasks:[{kind:'subagent'}]}}}
   })
   await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 56)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('form').evaluate(form => {
+    const projection = {thread:{id:'parent'}, subagents:[
+      {id:'one', status:'running', model:'claude-opus', childThreadId:'child'},
+      {id:'two', status:'running', model:'claude-opus', executedModel:'gemini-flash'},
+      {id:'three', status:'completed', model:'grok'},
+    ]}
+    form.__reactFiber$test = {
+      memoizedProps:{activeThread:{id:'parent', pendingBackgroundTasks:[
+        {kind:'subagent', childThreadId:'child'}
+      ]}},
+      return:{updateQueue:{memoCache:{data:[[{thread:{id:'other'},subagents:[]},projection]]}}}
+    }
+  })
+  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 92)
+  const colors = await petCanvas.evaluate(c => {
+    const ctx = c.getContext('2d')
+    return [44,68].map(x => {
+      const bytes = ctx.getImageData(x,0,24,24).data
+      return Array.from({length:576}, (_, i) => Array.from(bytes.slice(i*4,i*4+3)).join(','))
+    })
+  })
+  assert.ok(colors[0].includes('255,145,102'))
+  assert.ok(colors[1].includes('135,186,255'))
+  await page.locator('form').evaluate(form => {
+    const agents = form.__reactFiber$test.return.updateQueue.memoCache.data[0][1].subagents
+    agents[0].model = 'ollama'
+    agents[1].status = 'completed'
+  })
+  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 68)
+  assert.deepEqual(await petCanvas.evaluate(c => [...c.getContext('2d').getImageData(48, 10, 1, 1).data]), [197,148,255,255])
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.locator('form').evaluate(form => delete form.__reactFiber$test)
   await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 52)
   await page.locator('[data-sidebar-row]').first().evaluate(row => {

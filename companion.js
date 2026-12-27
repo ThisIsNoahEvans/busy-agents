@@ -125,11 +125,16 @@
       return accent
     }
 
-    function draw(state, time, { provider, model, effort }, helpers = 0) {
+    function frame(time, { model, effort }) {
       const pace = { minimal: 100, low: 130, medium: 180, high: 225, max: 270 }[effort]
       const speed = /^(flash|haiku|mini|nano|spark|fast)$/.test(model) ? 0.8
         : /^(opus|pro)$/.test(model) ? 1.2 : 1
-      const tick = motion.matches ? 0 : Math.floor(time / (pace * speed))
+      return motion.matches ? 0 : Math.floor(time / (pace * speed))
+    }
+
+    function draw(state, time, profile, helpers = []) {
+      const { provider, model, effort } = profile
+      const tick = frame(time, profile)
       const beat = tick % 2
       const idle = state === 'idle'
       const done = state === 'done'
@@ -137,8 +142,18 @@
       ctx.clearRect(0, 0, ctx.canvas.width, 24)
       // Keep the team visible independently of the parent's current tool.
       const start = idle || done || state === 'question' || state === 'approval' ? 35 : 44
-      for (let i = 0; i < helpers; i++) {
-        const x = start + i * 12
+      let left = start
+      for (const [i, child] of helpers.entries()) {
+        if (child) {
+          ctx.save()
+          ctx.translate(left, 0)
+          character(child.provider, child.model, child.effort, 6, frame(time, child), 'agent')
+          ctx.restore()
+          left += 24
+          continue
+        }
+        const x = left
+        left += 12
         const y = 15 - (tick + i) % 2
         box(x, y, 10, 9)
         box(x + 1, y + 1, 8, 6, [pink, gold, light][i % 3])
@@ -197,7 +212,7 @@
       } else {
         for (let i = 0; i < 3; i++)
           box(29, 13 + 3 * i, 5 + (tick + i * 3) % 7, 1, color)
-        if (state === 'agent' && !helpers) {
+        if (state === 'agent' && !helpers.length) {
           box(42, 14 - beat, 10, 8)
           box(43, 15 - beat, 8, 6, pink)
           for (const x of [45, 48]) box(x, 17 - beat, 1, 2)
@@ -248,7 +263,55 @@
       parseInt(badge?.getAttribute('aria-label'), 10) || 0)
   }
 
-  let helpers = 0
+  // Nightly keeps the active projection in ChatView's React compiler cache.
+  // Match its runs by reference or thread ID, never by a cache slot number.
+  function activeAgents(form, thread) {
+    if (Array.isArray(thread?.subagents)) return thread.subagents
+    if (!thread?.id) return []
+    let runs
+    for (let node = currentFiber(form); node; node = node.return) {
+      const props = node.memoizedProps
+      if (props?.activeThread?.id === thread.id) runs = props.activeThreadRuns
+      for (const slots of node.updateQueue?.memoCache?.data ?? []) {
+        for (const value of slots) {
+          if (!Array.isArray(value?.subagents)) continue
+          if (value.thread?.id === thread.id || (runs?.length && value.runs === runs))
+            return value.subagents
+        }
+      }
+    }
+    return []
+  }
+
+  function helperProfile(agent) {
+    const selection = agent?.modelSelection
+    const model = agent?.executedModel || selection?.model || agent?.model || ''
+    const source = [selection?.provider, selection?.instanceId, agent?.driver, agent?.providerInstanceId].join(' ')
+    const known = /claude|anthropic|haiku|sonnet|opus|gpt|openai|codex|gemini|google|grok|xai|ollama|local|lm studio/i
+    const label = known.test(model) ? model : source + ' ' + model
+    if (!known.test(label)) return null
+    const effort = selection?.options?.reasoningEffort ?? selection?.options?.effort ?? ''
+    return profileFor(label.replace(/claudeAgent/gi, 'claude') + ' ' + effort)
+  }
+
+  function teamFor(form, thread, count, limit) {
+    const active = activeAgents(form, thread).filter(agent =>
+      ['running', 'pending', 'waiting'].includes(agent.status) && !agent.parked)
+    const tasks = thread?.pendingBackgroundTasks?.filter(task => task.kind === 'subagent') ?? []
+    const team = active.slice(0, limit).map(helperProfile)
+    for (const task of tasks) {
+      if (team.length >= limit) break
+      const index = active.findIndex(agent =>
+        (task.childThreadId && task.childThreadId === agent.childThreadId) ||
+        (task.taskId && task.taskId === agent.id))
+      if (index >= 0) team[index] ??= helperProfile(task)
+      else if (team.length < count) team.push(helperProfile(task))
+    }
+    while (team.length < Math.min(count, limit)) team.push(null)
+    return team
+  }
+
+  let helpers = []
   let currentProfile, last = 'idle', route, until = 0
   function refresh() {
     if (document.hidden) return
@@ -273,8 +336,16 @@
     const rowThread = selected && threadFor(selected, 'thread')
     const same = !thread?.id || !rowThread?.id || thread.id === rowThread.id
     const count = Math.max(runningCount(thread), same ? runningCount(rowThread, selected) : 0)
-    helpers = Math.min(count, 8, Math.floor((rect.width - 110) / 24))
-    const width = Math.max(52, 44 + helpers * 12)
+    const parent = thread ?? rowThread
+    helpers = []
+    let width = 44
+    for (const child of teamFor(form, parent, count, 8)) {
+      const next = width + (child ? 24 : 12)
+      if (next * 2 + 18 > rect.width) break
+      helpers.push(child)
+      width = next
+    }
+    width = Math.max(52, width)
     if (pet.width !== width) {
       pet.width = width
       pet.style.width = width * 2 + 'px'
@@ -294,18 +365,23 @@
   setInterval(refresh, 180)
   // T3 renders the provider as an unlabelled SVG. Read the owning React row's
   // model selection, never the title or transcript, and tolerate renderer changes.
-  function threadFor(row, prop) {
+  function currentFiber(row) {
     const key = Object.keys(row).find(k => k.startsWith('__reactFiber$'))
     if (!key) return
     let fiber = row[key]
-    while (fiber && !fiber.memoizedProps?.[prop]) fiber = fiber.return
     if (!fiber) return
     if (fiber.alternate) {
       let root = fiber
       while (root.return) root = root.return
       if (root.stateNode?.current === root.alternate) fiber = fiber.alternate
     }
-    return fiber.memoizedProps?.[prop]
+    return fiber
+  }
+
+  function threadFor(row, prop) {
+    let fiber = currentFiber(row)
+    while (fiber && !fiber.memoizedProps?.[prop]) fiber = fiber.return
+    return fiber?.memoizedProps?.[prop]
   }
 
   function rowProfile(thread) {
@@ -342,7 +418,7 @@
       const selected = row.matches('[aria-current="page"]') && pet.isConnected
       const thread = threadFor(row, 'thread')
       let state = selected && last !== 'idle' ? last : rowState(row, title)
-      if (state === 'idle' && (runningCount(thread, row) || (selected && helpers))) state = 'agent'
+      if (state === 'idle' && (runningCount(thread, row) || (selected && helpers.length))) state = 'agent'
       if (state === 'idle') continue
       const profile = selected ? currentProfile : rowProfile(thread)
       live.add(row)
