@@ -146,7 +146,7 @@
     box(27, 11, 15, 10, '#454266')
     const color = { reply: '#aba5ff', web: '#60ceff', agent: pink }[state]
     if (state === 'thinking') {
-      for (let i = 0; i < 3; i++) box(29 + i * 4, 16 - Number(tick % 3 === i), 2, 2, light)
+      for (let i = 0; i < 3; i++) box(29 + i * 4, (tick % 3 === i ? 15 : 16), 2, 2, light)
     } else if (state === 'read') {
       // Open book with a turning page.
       box(28, 13, 6, 6, light)
