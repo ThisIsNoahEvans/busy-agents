@@ -32,7 +32,7 @@
   }
 
   function character(provider, model, effort, y, tick, state) {
-    const active = state !== 'idle' && state !== 'done' && state !== 'approval'
+    const active = state !== 'idle' && state !== 'done' && state !== 'approval' && state !== 'question'
     const focused = effort === 'high' || effort === 'max'
     const quick = /^(flash|haiku|mini|nano|spark|fast)$/.test(model)
     const pulse = tick % (quick ? 4 : model === 'opus' ? 12 : 8)
@@ -131,6 +131,17 @@
     const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
     ctx.clearRect(0, 0, 52, 24)
     const accent = character(provider, model, effort, y, tick, state)
+    if (state === 'question') {
+      // A floating question mark distinguishes answers from permission prompts.
+      const top = 3 + beat
+      box(26, top, 5, 2, gold)
+      box(24, top + 2, 2, 2, gold)
+      box(31, top + 2, 2, 4, gold)
+      box(28, top + 6, 4, 2, gold)
+      box(28, top + 8, 2, 2, gold)
+      box(28, top + 12, 2, 2, pink)
+      return
+    }
     if (idle || done || state === 'approval') {
       if (idle) return
       for (const x of done ? [1, 22, 30] : [23]) {
@@ -180,8 +191,10 @@
     }
   }
 
-  function activity(form) {
-    if (form.querySelector('[aria-label="Approve"], [data-approval-detail]')) return 'approval'
+  function activity(form, stack) {
+    // Pending cards can be siblings of the form, above its input.
+    if (stack.querySelector('[data-pending-user-input-options], [data-pending-user-input-toggle], [data-pending-user-input-dismiss]')) return 'question'
+    if (stack.querySelector('[aria-label="Approve"], [data-approval-detail]')) return 'approval'
     if (!form.querySelector('[aria-label="Stop generation"], [title="Stop generation"], [aria-label="Stopping"]')) return 'idle'
     const rows = document.querySelectorAll('[data-timeline-row-kind]')
     // T3 can append a timer after the active tool or streaming reply.
@@ -229,7 +242,7 @@
       anchor.append(pet)
     }
     const now = performance.now()
-    const state = activity(form)
+    const state = activity(form, anchor)
     if (route !== location.href || state !== 'idle') until = 0
     else if (last !== 'idle') until = now + 1450
     route = location.href

@@ -86,6 +86,12 @@ try {
   await wait('read')
   await timeline.evaluate(row => row.dataset.messageRole = 'user')
   await wait('thinking')
+  const stack = page.locator('main')
+  await stack.evaluate(el => el.insertAdjacentHTML('afterbegin',
+    '<aside data-pending-user-input-options><span data-pending-user-input-toggle>Approval</span>Run it / Skip it</aside>'))
+  await wait('question')
+  await page.locator('aside').evaluate(el => el.remove())
+  await wait('thinking')
   await page.locator('button').evaluate(b => b.ariaLabel = 'Approve')
   await wait('approval')
   await page.locator('button').evaluate(b => b.remove())
