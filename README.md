@@ -34,8 +34,10 @@ Sonnet bounces, Haiku and Flash move briskly, and Opus and Pro adjust their glas
 
 To update an existing Mac install, run `git pull --ff-only && sh install.sh` in this checkout. The LaunchAgent tracks T3 updates only.
 
-## Sidebar companions
+## Running subagents and sidebar companions
 
-Visible thread titles get a miniature companion alongside T3's native controls. The selected thread mirrors the composer. Background threads use the row's model selection and English status label for thinking, approval, questions or idle. Detailed tool activity requires opening the thread. Custom layouts without a title and rename fields are skipped.
+Above the prompt, helpers follow the active thread’s running count, pending subagent tasks or selected sidebar badge. They remain alongside the main activity until T3 clears those signals. Up to eight fit, with fewer on narrow windows. If T3 exposes only a delegation label, the single helper lasts for that activity.
+
+Active threads show a miniature companion at the right end of the title line. Idle threads leave no space reserved. The selected thread mirrors the composer while working. Background threads use the row's model selection, running subagent count and English status label for thinking, approval or questions. Detailed tool activity requires opening the thread. Custom layouts without a title and rename fields are skipped.
 
 The sidebar uses an internal React row property because the provider logo has no accessible name. A T3 update can break detection. Missing model information falls back to Mica. No theme changes or extra network requests are required.
