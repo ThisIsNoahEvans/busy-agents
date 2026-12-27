@@ -3,16 +3,14 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
-const runtime = join(homedir(), '.t3/runtime')
-const version = JSON.parse(readFileSync(join(runtime, 'service-state.json'))).activeVersion
-const base = join(runtime, 'versions', version)
-const { chromium } = await import(join(base, 'node_modules/playwright-core/index.mjs'))
+import { chromium } from 'playwright-core'
+import { discover } from './source.mjs'
 const out = mkdtempSync(join(tmpdir(), 'busy-t3-'))
 const build = src => execFileSync(process.execPath, ['build.mjs', src, out], {stdio:'pipe'})
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM})
 try {
-  const source = join(base, 'client')
+  assert.throws(() => discover(null, out, 'darwin', out), /No T3 installation/)
+  const source = discover()
   build(source)
   assert.equal(build(source).length, 0)
   const index = () => readFileSync(join(out, 'index.html'), 'utf8')

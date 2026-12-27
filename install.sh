@@ -1,8 +1,9 @@
 #!/bin/sh
 set -eu
+if [ "$(uname)" = Darwin ]; then exec sh "$(dirname "$0")/install-mac.sh"; fi
 cd "$(dirname "$0")"
 mkdir -p "$HOME/.busy-t3" "$HOME/.config/systemd/user"
-cp build.mjs companion.js T3-LICENSE "$HOME/.busy-t3/"
+cp build.mjs source.mjs companion.js T3-LICENSE "$HOME/.busy-t3/"
 node "$HOME/.busy-t3/build.mjs"
 cat > "$HOME/.config/systemd/user/busy-t3.service" <<UNIT
 [Unit]

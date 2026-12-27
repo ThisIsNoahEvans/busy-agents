@@ -1,0 +1,1 @@
+{"name":"busy-t3","private":true,"dependencies":{"@electron/asar":"4.3.4"},"devDependencies":{"playwright-core":"^1.66.1"}}

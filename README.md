@@ -4,11 +4,15 @@ A small pixel robot sits on the T3 Code composer. It reads visible English UI la
 
 ## Use on the desktop machine
 
-With Node 22+ and an active T3 runtime, run `node build.mjs`. On Linux with user systemd, run `sh install.sh` instead to also check for runtime changes every five minutes. The installer copies the builder into ~/.busy-t3. Run it again after updating this project.
+On a **client-only Mac**, install T3 Code in /Applications or ~/Applications and use Node 22.12+ with npm. Run `sh install.sh` from this checkout. This installs dependencies locally, builds from the desktop app (stable preferred over Nightly), and registers a five-minute per-user LaunchAgent. No local server or remote connection is required. For a one-off build use `npm ci --omit=dev && node build.mjs`. To target another bundle manually, pass its Contents/Resources/app.asar as the first argument. Use manual builds if you need Nightly alongside stable.
+
+Rerun the installer after updating busy-t3 or moving Node. Check ~/.busy-t3/update.log for errors. To disable updates run `launchctl bootout "gui/$(id -u)/local.busy-t3"` and move ~/Library/LaunchAgents/local.busy-t3.plist out of LaunchAgents.
+
+On Linux with Node 22+ and an active T3 runtime, run `node build.mjs`. On Linux with user systemd, run `sh install.sh` instead to also check for runtime changes every five minutes. The installer copies the builder into ~/.busy-t3. Run it again after updating this project.
 
 Save drafts and choose **View → Use Custom Frontend…** in the [desktop app](https://t3.codes/docs/custom-frontends). Select the absolute path to **~/.busy-t3/frontend** and review the trust prompt. A custom frontend runs with desktop privileges. Only use a trusted local runtime. The folder must be accessible on the computer running the desktop window. A remote server install alone cannot change a local desktop window.
 
-The default source is ~/.t3/runtime/versions/<activeVersion>/client, selected via ~/.t3/runtime/service-state.json. For other layouts use `node build.mjs /path/to/client /path/to/dedicated-output` and rerun after updates. Use a matching desktop version. The updater follows the local active runtime, which can differ from a remote desktop release.
+The Linux default source is ~/.t3/runtime/versions/<activeVersion>/client, selected via ~/.t3/runtime/service-state.json. For other layouts use `node build.mjs /path/to/client /path/to/dedicated-output` and rerun after updates. Use a matching desktop version. The updater follows the local active runtime, which can differ from a remote desktop release.
 
 ## Limits and recovery
 
@@ -18,6 +22,6 @@ The builder checks the entry script and composer marker before copying. It repla
 
 ## Verification and credits
 
-Run `node test.mjs` with the active runtime's Playwright and Chromium installed. Set CHROMIUM to a local Chromium executable if needed. Tests use a real client build and simulated composer controls.
+Run `npm ci && node test.mjs` with Chromium installed. Set CHROMIUM to a local Chromium executable if needed. Tests use a real client build and simulated composer controls.
 
 The locally generated frontend includes T3 Code under its [MIT licence](T3-LICENSE). Keep upstream notices with copies. This independent project does not include Busy Clawd assets or imply endorsement.
