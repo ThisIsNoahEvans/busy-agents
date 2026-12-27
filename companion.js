@@ -8,188 +8,197 @@
   const spacing = document.createElement('style')
   spacing.textContent = '[data-busy-t3-anchor] { padding-block-start: 64px; position: relative; }'
   document.head.append(spacing)
-  const ctx = pet.getContext('2d')
   const ink = '#25213e', mint = '#64e7c1', light = '#caffef', gold = '#ffbf55', pink = '#ff7998'
-  function box(x, y, w, h, color = ink) {
-    ctx.fillStyle = color
-    ctx.fillRect(x, y, w, h)
-  }
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   // Only inspect the selected model control. Prompt and timeline text can mention other models.
   function identity(form) {
     const picker = form.querySelector('[data-chat-provider-model-picker]')
     const label = [picker?.getAttribute('aria-label'), picker?.title, picker?.textContent].join(' ')
+    const effortText = form.querySelector('[data-composer-effort-glyph]')?.closest('button')
+    return profileFor([effortText?.getAttribute('aria-label'), effortText?.textContent, label].join(' '))
+  }
+
+  function profileFor(label) {
+    label = label.replaceAll('_', ' ')
     const provider = /\b(ollama|lm studio|llama\.cpp|local)\b/i.test(label) ? 'local'
       : /\b(claude|anthropic|opus|sonnet|haiku)\b/i.test(label) ? 'claude'
       : /\b(gemini|google)\b/i.test(label) ? 'gemini'
       : /\b(grok|xai|x\.ai)\b/i.test(label) ? 'grok' : 'codex'
     const model = label.match(/\b(haiku|sonnet|opus|flash|pro|mini|nano|spark|fast)\b/i)?.[1].toLowerCase() ?? 'standard'
-    const effortText = form.querySelector('[data-composer-effort-glyph]')?.closest('button')
-    const level = [effortText?.getAttribute('aria-label'), effortText?.textContent, label].join(' ')
+    const level = label
       .match(/\b(minimal|low|medium|x-?high|extra high|very high|high|max|ultra|ultrathink)\b/i)?.[1].toLowerCase()
     const effort = !level ? 'medium' : /^(minimal|low|medium|high)$/.test(level) ? level : 'max'
     return { provider, model, effort }
   }
 
-  function character(provider, model, effort, y, tick, state) {
-    const active = state !== 'idle' && state !== 'done' && state !== 'approval' && state !== 'question'
-    const focused = effort === 'high' || effort === 'max'
-    const quick = /^(flash|haiku|mini|nano|spark|fast)$/.test(model)
-    const pulse = tick % (quick ? 4 : model === 'opus' ? 12 : 8)
-    const bounce = pulse === 1 && (quick || model === 'sonnet' || effort === 'low')
-    const lift = state === 'done' ? 0 : bounce ? 2 : provider === 'gemini' && pulse < 3 ? 1 : 0
-    const blink = tick % (quick ? 13 : 23) === 12
-    const accent = {claude:'#ff9166', gemini:'#87baff', grok:'#eceaf9', local:'#c594ff', codex:mint}[provider]
-    const trim = state === 'approval' ? pink : gold
-    ctx.save()
-    ctx.translate(0, y - lift)
-    if (provider === 'claude') {
-      // A little tide-pool crab with a sunburst crest and alternating pincers.
-      for (const x of [5, 8, 13, 16]) box(x, 14, 2, 4 - ((x + tick) % 2), accent)
-      for (const x of [0, 19]) {
-        const h = 7 - (pulse === (x ? 2 : 1) ? 2 : 0)
-        box(x, h, 4, 4, accent)
-        box(x + 1, h, 2, 2)
-        box(x + (x ? -1 : 2), h + 3, 2, 3, accent)
-      }
-      box(4, 6, 15, 9, accent)
-      box(6, 5, 11, 1, '#ffbc8c')
-      box(10, 1, 2, 4, trim)
-      box(7, 3, 2, 2, accent)
-      box(13, 3, 2, 2, accent)
-      box(10, 12, 3, 1)
-    } else if (provider === 'gemini') {
-      // Four-point comet with twin trailing sparks.
-      for (let j = 0; j < 9; j++) {
-        const w = [1,1,2,3,4,5,7,9,11][j]
-        box(11-w, j, w*2, 1, accent)
-        box(11-w, 16-j, w*2, 1, j < 6 ? '#ae92ff' : accent)
-      }
-      box(5, 7, 13, 6)
-      box(2 + pulse % 3, 14, 2, 2, trim)
-      box(18, 2 + pulse % 3, 2, 2, light)
-    } else if (provider === 'grok') {
-      // Lunar explorer with a diagonal orbit and a sceptical raised brow.
-      box(6, 2, 11, 15, accent)
-      box(3, 5, 17, 9, accent)
-      box(4, 6, 15, 7)
-      for (let j = 0; j < 5; j++) {
-        box(j*2, 16-j, 2, 1, light)
-        box(13+j*2, 5-j, 2, 1, light)
-      }
-      box(13, pulse < 3 ? 6 : 7, 3, 1, light)
-      box(8, 15, 6, 1, trim)
-    } else if (provider === 'local') {
-      // A pocket CRT with a travelling drive light.
-      box(3, 3, 17, 13, accent)
-      box(5, 5, 13, 8)
-      box(6, 16, 11, 2, '#8964c6')
-      box(5 + tick % 5 * 2, 14, 2, 1, trim)
-      box(5, 1, 3, 2, accent)
-      box(15, 1, 3, 2, accent)
-    } else {
-      box(10, 2, 2, 4)
-      box(9, 0, 4, 3, trim)
-      box(3, 4, 16, 10)
-      box(2, 6, 18, 6)
-      box(4, 5, 14, 8, mint)
-      box(5, 5, 7, 1, light)
-      box(6, 7, 12, 5)
-      box(5, 14, 13, 4)
-      box(7, 14, 9, 3, mint)
-      box(9 + (active ? tick % 4 : 1), 15, 3, 1, gold)
+  function renderer(ctx) {
+    function box(x, y, w, h, color = ink) {
+      ctx.fillStyle = color
+      ctx.fillRect(x, y, w, h)
     }
-    const glasses = model === 'opus' || model === 'pro'
-    if (glasses) {
-      const frame = provider === 'claude' ? ink : gold
-      const adjust = pulse === 1 ? -1 : 0
-      for (const x of [7, 13]) {
-        box(x, 7 + adjust, 5, 5, frame)
-        box(x+1, 8 + adjust, 3, 3, '#454266')
+    function character(provider, model, effort, y, tick, state) {
+      const active = state !== 'idle' && state !== 'done' && state !== 'approval' && state !== 'question'
+      const focused = effort === 'high' || effort === 'max'
+      const quick = /^(flash|haiku|mini|nano|spark|fast)$/.test(model)
+      const pulse = tick % (quick ? 4 : model === 'opus' ? 12 : 8)
+      const bounce = pulse === 1 && (quick || model === 'sonnet' || effort === 'low')
+      const lift = state === 'done' ? 0 : bounce ? 2 : provider === 'gemini' && pulse < 3 ? 1 : 0
+      const blink = tick % (quick ? 13 : 23) === 12
+      const accent = {claude:'#ff9166', gemini:'#87baff', grok:'#eceaf9', local:'#c594ff', codex:mint}[provider]
+      const trim = state === 'approval' ? pink : gold
+      ctx.save()
+      ctx.translate(0, y - lift)
+      if (provider === 'claude') {
+        // A little tide-pool crab with a sunburst crest and alternating pincers.
+        for (const x of [5, 8, 13, 16]) box(x, 14, 2, 4 - ((x + tick) % 2), accent)
+        for (const x of [0, 19]) {
+          const h = 7 - (pulse === (x ? 2 : 1) ? 2 : 0)
+          box(x, h, 4, 4, accent)
+          box(x + 1, h, 2, 2)
+          box(x + (x ? -1 : 2), h + 3, 2, 3, accent)
+        }
+        box(4, 6, 15, 9, accent)
+        box(6, 5, 11, 1, '#ffbc8c')
+        box(10, 1, 2, 4, trim)
+        box(7, 3, 2, 2, accent)
+        box(13, 3, 2, 2, accent)
+        box(10, 12, 3, 1)
+      } else if (provider === 'gemini') {
+        // Four-point comet with twin trailing sparks.
+        for (let j = 0; j < 9; j++) {
+          const w = [1,1,2,3,4,5,7,9,11][j]
+          box(11-w, j, w*2, 1, accent)
+          box(11-w, 16-j, w*2, 1, j < 6 ? '#ae92ff' : accent)
+        }
+        box(5, 7, 13, 6)
+        box(2 + pulse % 3, 14, 2, 2, trim)
+        box(18, 2 + pulse % 3, 2, 2, light)
+      } else if (provider === 'grok') {
+        // Lunar explorer with a diagonal orbit and a sceptical raised brow.
+        box(6, 2, 11, 15, accent)
+        box(3, 5, 17, 9, accent)
+        box(4, 6, 15, 7)
+        for (let j = 0; j < 5; j++) {
+          box(j*2, 16-j, 2, 1, light)
+          box(13+j*2, 5-j, 2, 1, light)
+        }
+        box(13, pulse < 3 ? 6 : 7, 3, 1, light)
+        box(8, 15, 6, 1, trim)
+      } else if (provider === 'local') {
+        // A pocket CRT with a travelling drive light.
+        box(3, 3, 17, 13, accent)
+        box(5, 5, 13, 8)
+        box(6, 16, 11, 2, '#8964c6')
+        box(5 + tick % 5 * 2, 14, 2, 1, trim)
+        box(5, 1, 3, 2, accent)
+        box(15, 1, 3, 2, accent)
+      } else {
+        box(10, 2, 2, 4)
+        box(9, 0, 4, 3, trim)
+        box(3, 4, 16, 10)
+        box(2, 6, 18, 6)
+        box(4, 5, 14, 8, mint)
+        box(5, 5, 7, 1, light)
+        box(6, 7, 12, 5)
+        box(5, 14, 13, 4)
+        box(7, 14, 9, 3, mint)
+        box(9 + (active ? tick % 4 : 1), 15, 3, 1, gold)
       }
-      box(12, 9 + adjust, 1, 1, frame)
+      const glasses = model === 'opus' || model === 'pro'
+      if (glasses) {
+        const frame = provider === 'claude' ? ink : gold
+        const adjust = pulse === 1 ? -1 : 0
+        for (const x of [7, 13]) {
+          box(x, 7 + adjust, 5, 5, frame)
+          box(x+1, 8 + adjust, 3, 3, '#454266')
+        }
+        box(12, 9 + adjust, 1, 1, frame)
+      }
+      for (const x of [9, 14]) box(x, 9, 2, blink ? 1 : 2, provider === 'claude' && !glasses ? ink : light)
+      if (focused && active) {
+        // Concentration marks remain visible even with reduced motion.
+        box(18, 1, 1, 3, gold)
+        box(20, 0, 1, 2, gold)
+        if (effort === 'max') box(22, 2, 1, 2, pink)
+      }
+      ctx.restore()
+      return accent
     }
-    for (const x of [9, 14]) box(x, 9, 2, blink ? 1 : 2, provider === 'claude' && !glasses ? ink : light)
-    if (focused && active) {
-      // Concentration marks remain visible even with reduced motion.
-      box(18, 1, 1, 3, gold)
-      box(20, 0, 1, 2, gold)
-      if (effort === 'max') box(22, 2, 1, 2, pink)
-    }
-    ctx.restore()
-    return accent
-  }
 
-  function draw(state, time, { provider, model, effort }) {
-    const pace = { minimal: 100, low: 130, medium: 180, high: 225, max: 270 }[effort]
-    const speed = /^(flash|haiku|mini|nano|spark|fast)$/.test(model) ? 0.8
-      : /^(opus|pro)$/.test(model) ? 1.2 : 1
-    const tick = motion.matches ? 0 : Math.floor(time / (pace * speed))
-    const beat = tick % 2
-    const idle = state === 'idle'
-    const done = state === 'done'
-    const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
-    ctx.clearRect(0, 0, 52, 24)
-    const accent = character(provider, model, effort, y, tick, state)
-    if (state === 'question') {
-      // A floating question mark distinguishes answers from permission prompts.
-      const top = 3 + beat
-      box(26, top, 5, 2, gold)
-      box(24, top + 2, 2, 2, gold)
-      box(31, top + 2, 2, 4, gold)
-      box(28, top + 6, 4, 2, gold)
-      box(28, top + 8, 2, 2, gold)
-      box(28, top + 12, 2, 2, pink)
-      return
-    }
-    if (idle || done || state === 'approval') {
-      if (idle) return
-      for (const x of done ? [1, 22, 30] : [23]) {
-        box(x, 4 + beat, 2, 5, gold)
-        if (done) box(x - 1, 6 + beat, 4, 1, gold)
-        else box(x, 11 + beat, 2, 2, pink)
+    function draw(state, time, { provider, model, effort }) {
+      const pace = { minimal: 100, low: 130, medium: 180, high: 225, max: 270 }[effort]
+      const speed = /^(flash|haiku|mini|nano|spark|fast)$/.test(model) ? 0.8
+        : /^(opus|pro)$/.test(model) ? 1.2 : 1
+      const tick = motion.matches ? 0 : Math.floor(time / (pace * speed))
+      const beat = tick % 2
+      const idle = state === 'idle'
+      const done = state === 'done'
+      const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
+      ctx.clearRect(0, 0, 52, 24)
+      const accent = character(provider, model, effort, y, tick, state)
+      if (state === 'question') {
+        // A floating question mark distinguishes answers from permission prompts.
+        const top = 3 + beat
+        box(26, top, 5, 2, gold)
+        box(24, top + 2, 2, 2, gold)
+        box(31, top + 2, 2, 4, gold)
+        box(28, top + 6, 4, 2, gold)
+        box(28, top + 8, 2, 2, gold)
+        box(28, top + 12, 2, 2, pink)
+        return
       }
-      return
-    }
-    box(18, 22, 25, 2)
-    box(19 + beat, 20, 5, 2, accent)
-    box(26, 10, 17, 13)
-    box(27, 11, 15, 10, '#454266')
-    const color = { reply: '#aba5ff', web: '#60ceff', agent: pink }[state]
-    if (state === 'thinking') {
-      for (let i = 0; i < 3; i++) box(29 + i * 4, (tick % 3 === i ? 15 : 16), 2, 2, light)
-    } else if (state === 'read') {
-      // Open book with a turning page.
-      box(28, 13, 6, 6, light)
-      box(35, 13, 6, 6, light)
-      box(34 - beat, 12, 1, 6, mint)
-      for (const x of [29, 36]) box(x, 15, 4, 1)
-    } else if (state === 'web') {
-      box(28, 12, 13, 2, color)
-      box(30 + beat, 15, 5, 5, color)
-      box(31 + beat, 16, 3, 3)
-      box(35 + beat, 19, 2, 2, light)
-    } else if (state === 'edit') {
-      box(28, 14, 3, 1, pink)
-      box(33, 14, 7 - beat * 3, 1, pink)
-      box(28, 18, 3, 1, mint)
-      box(29, 17, 1, 3, mint)
-      box(33, 18, 4 + beat * 3, 1, mint)
-    } else if (state === 'command') {
-      box(29, 13, 2, 1, gold)
-      box(31, 14, 1, 1, gold)
-      box(29, 15, 2, 1, gold)
-      if (!beat) box(34, 16, 4, 1, light)
-    } else {
-      for (let i = 0; i < 3; i++)
-        box(29, 13 + 3 * i, 5 + (tick + i * 3) % 7, 1, color)
-      if (state === 'agent') {
-        box(42, 14 - beat, 10, 8)
-        box(43, 15 - beat, 8, 6, pink)
-        for (const x of [45, 48]) box(x, 17 - beat, 1, 2)
+      if (idle || done || state === 'approval') {
+        if (idle) return
+        for (const x of done ? [1, 22, 30] : [23]) {
+          box(x, 4 + beat, 2, 5, gold)
+          if (done) box(x - 1, 6 + beat, 4, 1, gold)
+          else box(x, 11 + beat, 2, 2, pink)
+        }
+        return
+      }
+      box(18, 22, 25, 2)
+      box(19 + beat, 20, 5, 2, accent)
+      box(26, 10, 17, 13)
+      box(27, 11, 15, 10, '#454266')
+      const color = { reply: '#aba5ff', web: '#60ceff', agent: pink }[state]
+      if (state === 'thinking') {
+        for (let i = 0; i < 3; i++) box(29 + i * 4, (tick % 3 === i ? 15 : 16), 2, 2, light)
+      } else if (state === 'read') {
+        // Open book with a turning page.
+        box(28, 13, 6, 6, light)
+        box(35, 13, 6, 6, light)
+        box(34 - beat, 12, 1, 6, mint)
+        for (const x of [29, 36]) box(x, 15, 4, 1)
+      } else if (state === 'web') {
+        box(28, 12, 13, 2, color)
+        box(30 + beat, 15, 5, 5, color)
+        box(31 + beat, 16, 3, 3)
+        box(35 + beat, 19, 2, 2, light)
+      } else if (state === 'edit') {
+        box(28, 14, 3, 1, pink)
+        box(33, 14, 7 - beat * 3, 1, pink)
+        box(28, 18, 3, 1, mint)
+        box(29, 17, 1, 3, mint)
+        box(33, 18, 4 + beat * 3, 1, mint)
+      } else if (state === 'command') {
+        box(29, 13, 2, 1, gold)
+        box(31, 14, 1, 1, gold)
+        box(29, 15, 2, 1, gold)
+        if (!beat) box(34, 16, 4, 1, light)
+      } else {
+        for (let i = 0; i < 3; i++)
+          box(29, 13 + 3 * i, 5 + (tick + i * 3) % 7, 1, color)
+        if (state === 'agent') {
+          box(42, 14 - beat, 10, 8)
+          box(43, 15 - beat, 8, 6, pink)
+          for (const x of [45, 48]) box(x, 17 - beat, 1, 2)
+        }
       }
     }
+
+    return draw
   }
+  const draw = renderer(pet.getContext('2d'))
 
   function activity(form, stack) {
     // Pending cards can be siblings of the form, above its input.
@@ -255,6 +264,80 @@
   }
   refresh()
   setInterval(refresh, 180)
+  // T3 renders the provider as an unlabelled SVG. Read the owning React row's
+  // model selection, never the title or transcript, and tolerate renderer changes.
+  function rowProfile(row) {
+    const key = Object.keys(row).find(k => k.startsWith('__reactFiber$'))
+    if (!key) return profileFor('')
+    let fiber = row[key]
+    while (fiber && !fiber.memoizedProps?.thread?.modelSelection) fiber = fiber.return
+    if (!fiber) return profileFor('')
+    if (fiber.alternate) {
+      let root = fiber
+      while (root.return) root = root.return
+      if (root.stateNode?.current === root.alternate) fiber = fiber.alternate
+    }
+    const selection = fiber.memoizedProps?.thread?.modelSelection
+    const options = selection?.options
+    return profileFor([selection?.model, selection?.instanceId, options?.reasoningEffort, options?.effort].join(' '))
+  }
+
+  function rowState(row, title) {
+    const name = title.firstChild?.textContent
+    const label = row.getAttribute('aria-label') || ''
+    if (!name || !label.startsWith(name + ', ')) return 'idle'
+    const status = label.slice(name.length + 2).split(', ')[0]
+    if (/\b(input|needs you|question)\b/i.test(status)) return 'question'
+    if (/\b(approval|request)\b/i.test(status)) return 'approval'
+    if (/\b(working|setting up|goal|running)\b/i.test(status)) return 'thinking'
+    return 'idle'
+  }
+
+  const icons = new Map()
+  const miniature = document.createElement('canvas')
+  miniature.width = 52
+  miniature.height = 24
+  const paint = renderer(miniature.getContext('2d'))
+  function sidebar() {
+    if (document.hidden) return
+    const now = performance.now()
+    const live = new Set()
+    for (const row of document.querySelectorAll('[data-thread-item] [data-sidebar-row]')) {
+      const bounds = row.getBoundingClientRect()
+      if (!bounds.width || !bounds.height || bounds.bottom < 0 || bounds.top > innerHeight) continue
+      const title = row.querySelector('span.text-start.text-sm')
+      if (!title) continue
+      live.add(row)
+      let icon = icons.get(row)
+      if (!icon) {
+        icon = document.createElement('canvas')
+        icon.setAttribute('aria-hidden', 'true')
+        icon.width = 52
+        icon.height = 24
+        icon.style.cssText = 'pointer-events:none;flex:none;align-self:center;width:39px;height:18px;image-rendering:pixelated'
+        icons.set(row, icon)
+      }
+      if (icon.nextElementSibling !== title) title.before(icon)
+      const selected = row.matches('[aria-current]:not([aria-current="false"])') && pet.isConnected
+      const profile = selected ? currentProfile : rowProfile(row)
+      const state = selected ? pet.dataset.busyT3 : rowState(row, title)
+      if (icon.dataset.busySidebar !== state) icon.dataset.busySidebar = state
+      if (icon.dataset.provider !== profile.provider) icon.dataset.provider = profile.provider
+      paint(state, now, profile)
+      const target = icon.getContext('2d')
+      target.clearRect(0, 0, 52, 24)
+      target.drawImage(miniature, state === 'idle' ? 14 : 0, 0)
+    }
+    for (const [row, icon] of icons) {
+      if (!live.has(row)) {
+        icon.remove()
+        icons.delete(row)
+      }
+    }
+  }
+  sidebar()
+  setInterval(sidebar, 300)
+
   // Keep fast gestures smooth without scanning the timeline more frequently.
   setInterval(() => {
     if (!document.hidden && pet.isConnected && !motion.matches)
