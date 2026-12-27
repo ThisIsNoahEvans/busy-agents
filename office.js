@@ -303,6 +303,20 @@ function seat() {
   })
   updateCard()
 }
+// T3 can replace the Working list between sidebar polls. Restore the painted
+// canvas before the next frame, without rebuilding desks or their hover card.
+let officeHeader, emptySince
+function mountOffice(header) {
+  officeHeader = header
+  if (!header || header.nextElementSibling === office) return
+  if (office.isConnected && header.parentNode.moveBefore)
+    header.parentNode.moveBefore(office, header.nextSibling)
+  else header.after(office)
+}
+const officeObserver = new MutationObserver(() => {
+  if (officeHeader?.isConnected && officeHeader.nextElementSibling === office) return
+  mountOffice(document.querySelector('[data-testid="sidebar-working-header"]'))
+})
 function syncOffice(entries) {
   const header = document.querySelector('[data-testid="sidebar-working-header"]')
   const groups = new Map()
@@ -314,6 +328,12 @@ function syncOffice(entries) {
       groups.get(p.key).members.push({ ...entry, title: p.title })
     }
   }
+  // Allow two missed samples during a refresh. Explicit collapse still wins.
+  if (!groups.size && projects.length && settings.office && !header?.querySelector('[aria-expanded="false"]')) {
+    emptySince ??= performance.now()
+    if (performance.now() - emptySince < 600) return
+  }
+  emptySince = undefined
   // Keep the visible floor when a trailing floor disappears. Only displaced
   // projects and new arrivals need a vacancy, even if T3 reordered every row.
   const capacity = Math.ceil(groups.size / pageSize) * pageSize
@@ -348,10 +368,13 @@ function syncOffice(entries) {
   if (!projects.length) {
     floorIndex = 0
     closeDesk()
+    officeObserver.disconnect()
+    officeHeader = null
     office.remove()
     return
   }
-  if (header.nextElementSibling !== office) header.after(office)
+  if (!officeHeader) officeObserver.observe(document.body, { childList:true, subtree:true })
+  mountOffice(header)
   seat()
 }
 function drawOffice(time) {

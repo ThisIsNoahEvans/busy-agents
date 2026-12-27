@@ -268,6 +268,20 @@ try {
   assert.equal(await held.getAttribute('aria-label'),heldName)
   assert.ok(await card.isVisible())
   await page.keyboard.press('Escape')
+  const roomCanvas = await office.locator('canvas').elementHandle()
+  assert.ok(await roomCanvas.evaluate(async canvas => {
+    const ul = document.querySelector('[data-testid=sidebar-working-header]').parentNode
+    const copy = ul.cloneNode(false)
+    const rows = [...ul.querySelectorAll('[data-thread-item]')]
+    copy.append(ul.firstElementChild.cloneNode(true))
+    ul.replaceWith(copy)
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    const restored = canvas.isConnected
+    await new Promise(resolve => setTimeout(resolve, 420))
+    copy.append(...rows)
+    return restored && canvas.isConnected && canvas.getContext('2d').getImageData(0,0,1,1).data[3] === 255
+  }))
+  await office.getByText('40 active · Floor 2 / 5').waitFor({timeout:2000})
   await page.locator('[data-testid=sidebar-working-header] button').evaluate(el => el.setAttribute('aria-expanded','false'))
   await office.waitFor({state:'detached',timeout:2000})
   await page.locator('ul').evaluate(el => el.remove())
