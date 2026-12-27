@@ -1,1 +1,23 @@
 # busy-t3
+
+A small pixel robot sits on the T3 Code composer. It reads visible English UI labels locally. It makes no network calls and stores no conversations. Inspired by [Busy Clawd](https://github.com/samyin999/busy-clawd), with independent code and artwork.
+
+## Use on the desktop machine
+
+With Node 22+ and an active T3 runtime, run `node build.mjs`. On Linux with user systemd, run `sh install.sh` instead to also check for runtime changes every five minutes. The installer copies the builder into ~/.busy-t3. Run it again after updating this project.
+
+Save drafts and choose **View → Use Custom Frontend…** in the [desktop app](https://t3.codes/docs/custom-frontends). Select the absolute path to **~/.busy-t3/frontend** and review the trust prompt. A custom frontend runs with desktop privileges. Only use a trusted local runtime. The folder must be accessible on the computer running the desktop window. A remote server install alone cannot change a local desktop window.
+
+The default source is ~/.t3/runtime/versions/<activeVersion>/client, selected via ~/.t3/runtime/service-state.json. For other layouts use `node build.mjs /path/to/client /path/to/dedicated-output` and rerun after updates. Use a matching desktop version. The updater follows the local active runtime, which can differ from a remote desktop release.
+
+## Limits and recovery
+
+Activity is approximate. A hidden work row, localisation, background thread, or changed markup can prevent detection. The helper indicates visible agent activity, not a count. Stopping and finishing can both trigger the hop. Reduced motion freezes the frames.
+
+The builder checks the entry script and composer marker before copying. It replaces index.html last and keeps old chunks for existing tabs. This is not a full rollback for overwritten assets. Check failures with `journalctl --user -u busy-t3.service`. Switch back to the built-in frontend from View if needed. Disable updates with `systemctl --user disable --now busy-t3.timer`. To reclaim old chunks, switch back first, move the generated frontend directory aside and rebuild.
+
+## Verification and credits
+
+Run `node test.mjs` with the active runtime's Playwright and Chromium installed. Set CHROMIUM to a local Chromium executable if needed. Tests use a real client build and simulated composer controls.
+
+The locally generated frontend includes T3 Code under its [MIT licence](T3-LICENSE). Keep upstream notices with copies. This independent project does not include Busy Clawd assets or imply endorsement.
