@@ -97,6 +97,37 @@ try {
   await page.locator('button').evaluate(b => b.remove())
   await wait('done')
   await wait('idle')
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<ul></ul>')
+    for (const [model, status] of [['claude-opus', 'Working'], ['gemini-pro', 'Approval'], ['grok', 'Input']]) {
+      const item = document.createElement('li')
+      item.dataset.threadItem = model
+      item.innerHTML = '<div style="display:flex" data-sidebar-row aria-label="Working notes, ' + status +
+        ', Project"><span class="text-start text-sm" dir="auto">Working notes</span></div>'
+      item.firstChild.__reactFiber$test = {return:{memoizedProps:{thread:{modelSelection:{model}}}}}
+      document.querySelector('ul').append(item)
+    }
+  })
+  const icon = (provider, state) => page.locator('[data-busy-sidebar="' + state + '"][data-provider="' + provider + '"]').waitFor({timeout:2000})
+  await icon('claude', 'thinking')
+  await icon('gemini', 'approval')
+  await icon('grok', 'question')
+  await page.locator('[data-sidebar-row]').first().evaluate(row => {
+    row.setAttribute('aria-current', 'page')
+    row.setAttribute('aria-label', 'Working notes, Project')
+  })
+  await icon('codex', 'idle')
+  await page.locator('[data-sidebar-row]').first().evaluate(row => {
+    row.removeAttribute('aria-current')
+    row.__reactFiber$test.return.memoizedProps.thread.modelSelection.model = 'ollama'
+  })
+  await icon('local', 'idle')
+  assert.equal(await page.locator('[data-busy-sidebar]').count(), 3)
+  const firstIcon = page.locator('[data-busy-sidebar]').first()
+  assert.equal(await firstIcon.evaluate(el => getComputedStyle(el).pointerEvents), 'none')
+  await page.locator('[data-sidebar-row] span').first().evaluate(el => el.replaceWith(document.createElement('input')))
+  await page.locator('[data-provider="local"][data-busy-sidebar]').waitFor({state:'detached',timeout:2000})
+  await page.locator('ul').evaluate(el => el.remove())
   assert.deepEqual(errors, [])
   console.log('Build, fallback and companion states passed')
 } finally {
