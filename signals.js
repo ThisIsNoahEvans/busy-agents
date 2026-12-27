@@ -36,8 +36,14 @@
     }
   }
 
+  // Mask filenames before matching verbs so test.wav doesn't start a test run.
+  const audioPath = /(?<!\S)\S*\.(?:wav|wave|mp3|m4a|aac|flac|ogg|oga|opus|aiff?|caf|wma|weba|mid|midi)(?=$|[\s"'\x60?#,;:)\]}])/gi
+  function audioFile(value) {
+    return typeof value === 'string' && value.slice(0, 512).search(audioPath) !== -1
+  }
+
   function classifyTool(value, item = {}) {
-    const label = String(value || '').slice(0, 512).replaceAll('_', ' ')
+    const label = String(value || '').slice(0, 512).replace(audioPath, ' audio file').replaceAll('_', ' ')
     const failed = item.status === 'failed' || item.outputIndicatesFailure || (Number.isInteger(item.exitCode) && item.exitCode !== 0)
     if (/\b(test|tests|testing|pytest|vitest|jest|xctest|playwright test|unittest|rspec|ctest|testng)\b/i.test(label)) {
       if (failed || /\btests? failed\b/i.test(label)) return 'fail'
@@ -59,6 +65,7 @@
       [/\b(disconnected|offline|reconnecting)\b/i, 'offline'],
       [/\b(subagents?|delegating|delegated|spawn agent|delegate task)\b/i, 'agent'],
       [/\b(browsing|web search|websearch|webfetch|fetching)\b/i, 'web'],
+      [/\b(audiogen|generate[- ]audio|generating audio|audio files?|sound files?|afplay|aplay|ffplay|sox)\b/i, 'audio'],
       [/\b(read|reading|searching|exploring|grep|glob|rg|cat)\b/i, 'read'],
       [/\b(edit|editing|write|writing|patch|creating)\b/i, 'edit'],
       [/\b(command|running|bash|shell|terminal)\b/i, 'command'],
@@ -69,9 +76,15 @@
     if (!item) return
     switch (item.type) {
       case 'command_execution': return classifyTool(item.input || item.description, item) ?? 'command'
-      case 'dynamic_tool': return classifyTool(item.toolName, item)
-      case 'file_change': return item.operation === 'delete' ? 'delete' : 'edit'
-      case 'file_search': return 'read'
+      case 'dynamic_tool': {
+        const input = item.input
+        const path = input?.path ?? input?.file_path ?? input?.filePath ?? input
+        return classifyTool([item.toolName, item.title, audioFile(path) ? 'audio file' : ''].join(' '), item)
+      }
+      case 'file_change':
+        if (item.operation === 'delete') return 'delete'
+        return audioFile(item.fileName) || item.changes?.some(change => audioFile(change.path)) ? 'audio' : 'edit'
+      case 'file_search': return audioFile(item.pattern) ? 'audio' : 'read'
       case 'web_search': return 'web'
       case 'subagent': return 'agent'
       case 'compaction':
@@ -179,7 +192,7 @@
           else if (lastRow && !lastRow.dataset.messageRole && lastRow.dataset.timelineRowKind?.startsWith('work')) {
             const entries = lastRow.querySelectorAll('[data-work-entry-id], [data-v2-item-type]')
             const entry = entries[entries.length - 1] ?? lastRow
-            state = classifyTool(entry.getAttribute('aria-label') || entry.textContent) ?? state
+            state = classifyTool([entry.getAttribute('aria-label'), entry.title, entry.textContent.slice(0, 512)].join(' ')) ?? state
           }
         }
       }

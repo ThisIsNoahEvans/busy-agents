@@ -84,6 +84,23 @@ try {
     row.textContent = 'Reading calculator.js'
   })
   await wait('read')
+  await timeline.evaluate(row => row.textContent = 'Reading clips/test.WAV')
+  await wait('audio')
+  const dancer = page.locator('[data-busy-t3="audio"]')
+  const frame = () => dancer.evaluate(c => c.toDataURL())
+  const firstFrame = await frame()
+  await page.waitForFunction(previous => document.querySelector('[data-busy-t3]').toDataURL() !== previous, firstFrame, {timeout:2000})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.waitForFunction(() => {
+    const ctx = document.querySelector('[data-busy-t3]').getContext('2d')
+    return [3, 33, 45].every(x => ctx.getImageData(x, 14, 1, 1).data[3] === 255)
+  }, null, {timeout:2000})
+  const frozen = await frame()
+  await page.waitForTimeout(400)
+  assert.equal(await frame(), frozen)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await timeline.evaluate(row => row.textContent = 'Reading clips/hello.wav.json')
+  await wait('read')
   await timeline.evaluate(row => row.dataset.messageRole = 'user')
   await wait('thinking')
   const stack = page.locator('main')
@@ -304,6 +321,20 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('form').evaluate(form => form.__reactFiber$test.memoizedProps.activeThread.turnItems[0].exitCode=0)
   await wait('pass')
+  for (const [item, state] of [
+    [{type:'command_execution',input:'ffmpeg -i take.mov mix.flac'}, 'audio'],
+    [{type:'command_execution',input:'afplay mix.wav',exitCode:1}, 'error'],
+    [{type:'dynamic_tool',toolName:'sound__generate_audio'}, 'audio'],
+    [{type:'file_change',operation:'delete',fileName:'mix.mp3'}, 'delete'],
+    [{type:'file_change',changes:[{path:'out.m4a'}]}, 'audio'],
+    [{type:'dynamic_tool',toolName:'read_file',input:{path:'audio.ts'}}, 'read'],
+    [{type:'dynamic_tool',toolName:'read_file',input:{path:'intro.ogg'}}, 'audio'],
+  ]) {
+    await page.locator('form').evaluate((form, item) => {
+      form.__reactFiber$test.memoizedProps.activeThread.turnItems = [item]
+    }, item)
+    await wait(state)
+  }
   assert.deepEqual(errors, [])
   console.log('Build, fallback and companion states passed')
 } finally {

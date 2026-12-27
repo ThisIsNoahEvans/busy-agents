@@ -58,7 +58,16 @@
       (idleMs >= 45000 ? 'sleep' : idleSequence[Math.floor(idleMs / 5000)]))
     const walking = mode === 'walk' || state === 'waiting' || (detail.waiting && state === 'thinking')
     const jumping = state === 'pass' || state === 'done'
-    baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile, !!detail.children?.length)
+    spriteContext.clearRect(0, 0, spriteSheet.width, spriteSheet.height)
+    if (state === 'audio') {
+      // Move the headset with the dancer, leaving the speakers on the floor.
+      spriteContext.save()
+      spriteContext.translate([1,2,3,2,1,0,0,0][phase], -[0,1,3,1][phase % 4])
+      baseSprite('idle', 0, profile)
+      art(3, 4, ['....vvvvvvvvv....','..vvwwwwwwwwwvv..','.vv...........vv.','.v.............v.','vv.............vv','v...............v','v...............v','v...............v'])
+      for (const x of [1,17]) art(x, 11, ['.iii.','ivvvi','ivpvi','ivpvi','ivpvi','ivvvi','.iii.'])
+      spriteContext.restore()
+    } else baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile, !!detail.children?.length)
     // Follow the mouse only while resting. Relocate both pupils together,
     // preserving the original movement of each model's eyes and glasses.
     if (mode === 'look' || mode === 'sleep' || state === 'fail') {
@@ -81,7 +90,7 @@
       }
     }
 
-    if (settings.seasonal) {
+    if (settings.seasonal && state !== 'audio') {
       if (season === 0) art(6, 2, ['......www','...rrrr.w','..rrrrr..','.rrrrrrr.','wwwwwwwww'])
       if (season === 1) art(4, 4, ['.pp.','pggp','pggp','.pp.','..m.'])
       if (season === 2) art(5, 3, ['..ggggg..','.ggggggg.','.rrrrrrr.','ggggggggg'])
@@ -177,6 +186,14 @@
       case 'delete':
         art(36, 15, ['bbbbbbbbb','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bbbbbbb.'])
         box(24 + 2 * phase, [15,11,8,6,6,8,11,15][phase], 4, 3, white)
+        break
+      case 'audio':
+        for (const x of [28, 40]) {
+          art(x, 10, ['.iiiiiiii.','iddddddddi','idddwwdddi','idddwwdddi','iddddddddi','iddvvvvddi','idviiiivdi','iviimmiivi','iviimmiivi','idviiiivdi','iddvvvvddi','iddddddddi','.iiiiiiii.'])
+          if (phase % 4 === 2) box(x + 3, 16, 4, 4, mint)
+        }
+        art(25, 3 - bob, ['..ggg','..g.g','..g..','ggg..','ggg..'])
+        art(36, 1 + bob, ['..ppppp','..p...p','..p...p','..p.ppp','ppp.ppp','ppp....'])
         break
       case 'image':
         for (let i = 0; i < 5; i++) {
