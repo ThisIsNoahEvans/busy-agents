@@ -3,10 +3,10 @@
   pet.width = 52
   pet.height = 24
   pet.setAttribute('aria-hidden', 'true')
-  pet.style.cssText = 'position:fixed;z-index:4;pointer-events:none;width:104px;height:48px;image-rendering:pixelated'
-  // Keep the canvas above the entire form, including queued messages and attachments.
+  pet.style.cssText = 'position:absolute;bottom:100%;left:18px;z-index:1;pointer-events:none;width:104px;height:48px;image-rendering:pixelated'
+  // Anchor inside the composer stacking context so its backdrop stays behind the pet.
   const spacing = document.createElement('style')
-  spacing.textContent = '[data-chat-composer-form] { margin-block-start: 64px; }'
+  spacing.textContent = '[data-chat-composer-form] { margin-block-start: 64px; position: relative; }'
   document.head.append(spacing)
   const ctx = pet.getContext('2d')
   const ink = '#25213e', mint = '#64e7c1', light = '#caffef', gold = '#ffbf55', pink = '#ff7998'
@@ -95,9 +95,7 @@
       last = 'idle'
       return
     }
-    if (!pet.isConnected) document.body.append(pet)
-    pet.style.left = Math.round(rect.left + 18) + 'px'
-    pet.style.top = Math.round(rect.top - 48) + 'px'
+    if (pet.parentNode !== form) form.append(pet)
     const now = performance.now()
     const state = activity(form)
     if (route !== location.href || state !== 'idle') until = 0

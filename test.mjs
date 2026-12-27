@@ -20,7 +20,7 @@ try {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error))
-  await page.setContent('<div data-timeline-row-kind="work">Last output line</div><form data-chat-composer-form><button></button></form>')
+  await page.setContent('<div data-timeline-row-kind="work">Last output line</div><section style="display:flow-root;position:relative;z-index:20;background:black;backdrop-filter:blur(8px)"><form data-chat-composer-form><button></button></form></section>')
   await page.addScriptTag({path:join(out, original.match(/src="\/(busy-\w+.js)"/)[1])})
   const wait = state => page.waitForSelector('[data-busy-t3="'+state+'"]', {timeout:2500})
   await wait('idle')
@@ -29,6 +29,13 @@ try {
   const composer = await page.locator('form').boundingBox()
   assert.ok(pet.y >= output.y + output.height + 16)
   assert.equal(pet.y + pet.height, composer.y)
+  assert.ok(await page.locator('[data-busy-t3]').evaluate(canvas => {
+    const { x, y } = canvas.getBoundingClientRect()
+    canvas.style.pointerEvents = 'auto'
+    const visible = document.elementFromPoint(x + 24, y + 24) === canvas
+    canvas.style.pointerEvents = 'none'
+    return visible
+  }), 'Composer backdrop covers the companion')
   await page.locator('button').evaluate(b => b.ariaLabel = 'Stop generation')
   await wait('thinking')
   for (const [label, state] of Object.entries({Editing:'edit',Reading:'read',Running:'command',Web:'web',Subagent:'agent'})) {
