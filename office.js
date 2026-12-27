@@ -95,7 +95,9 @@ canvas{width:52px;height:24px;image-rendering:pixelated;flex:none}
 b{font-weight:600;color:#82e9cb}
 </style><header></header><div></div>`
 const list = panel.querySelector('div')
+let switchTimer
 function closeDesk() {
+  clearTimeout(switchTimer)
   clearTimeout(hideTimer)
   activeDesk = undefined
   if (card.isConnected) {
@@ -104,10 +106,14 @@ function closeDesk() {
   }
 }
 function leaveDesk() {
+  clearTimeout(switchTimer)
   clearTimeout(hideTimer)
   hideTimer = setTimeout(closeDesk, 320)
 }
-card.onpointerenter = () => clearTimeout(hideTimer)
+card.onpointerenter = () => {
+  clearTimeout(switchTimer)
+  clearTimeout(hideTimer)
+}
 card.onpointerleave = leaveDesk
 card.onfocusin = () => clearTimeout(hideTimer)
 card.onfocusout = () => {
@@ -130,10 +136,7 @@ function updateCard() {
   const summary = [project.env, members.length + ' active thread' + (members.length === 1 ? '' : 's')]
     .filter(Boolean)
     .join(' · ')
-  if (
-    heading.textContent !== project.icon + project.name + summary &&
-    activeDesk.heading !== summary + project.name
-  ) {
+  if (activeDesk.heading !== summary + project.name) {
     const name = document.createElement('div'),
       meta = document.createElement('small')
     meta.textContent = summary
@@ -154,7 +157,7 @@ function updateCard() {
     agent: 'Delegating',
     test: 'Testing',
   }
-  members.forEach(({ row, detail, title }, index) => {
+  members.forEach(({ row, detail, title, thread }, index) => {
     let action = list.children[index]
     if (!action) {
       action = document.createElement('button')
@@ -170,7 +173,14 @@ function updateCard() {
     const values = [
       title,
       labels[detail.state] || detail.state,
-      [avatars[provider], model !== 'standard' && model, effort].filter(Boolean).join(' '),
+      [
+        detail.modelName ||
+          thread?.modelSelection?.model ||
+          [avatars[provider], model !== 'standard' && model].filter(Boolean).join(' '),
+        effort,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     ]
     action.querySelectorAll('span,b').forEach((el, i) => {
       if (el.textContent !== values[i]) el.textContent = values[i]
@@ -181,12 +191,32 @@ function updateCard() {
   })
   while (list.children.length > members.length) list.lastChild.remove()
   const rect = button.getBoundingClientRect()
+  const edge = office.getBoundingClientRect()
   const x =
-    rect.right + card.offsetWidth + 16 < innerWidth ? rect.right + 6 : rect.left - card.offsetWidth - 6
+    edge.right + card.offsetWidth + 16 < innerWidth
+      ? edge.right + 6
+      : edge.left > card.offsetWidth + 16
+        ? edge.left - card.offsetWidth - 6
+        : rect.right + card.offsetWidth + 16 < innerWidth
+          ? rect.right + 6
+          : rect.left - card.offsetWidth - 6
   card.style.left = Math.max(8, x) + 'px'
   card.style.top = Math.max(8, Math.min(rect.top - 12, innerHeight - card.offsetHeight - 10)) + 'px'
 }
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (
+      activeDesk &&
+      !event.composedPath().includes(card) &&
+      !event.composedPath().includes(activeDesk.button)
+    )
+      closeDesk()
+  },
+  true,
+)
 function showDesk(button) {
+  clearTimeout(switchTimer)
   if (!button.project) return
   clearTimeout(hideTimer)
   activeDesk = { key: button.project.key, button }
@@ -199,7 +229,15 @@ function showDesk(button) {
 }
 for (let i = 0; i < pageSize; i++) {
   const button = document.createElement('button')
-  button.onpointerenter = button.onfocus = () => showDesk(button)
+  button.onfocus = () => showDesk(button)
+  button.onpointerenter = () => {
+    if (!button.project) return
+    clearTimeout(hideTimer)
+    clearTimeout(switchTimer)
+    // Give the pointer time to cross adjacent desks on its way to the card.
+    if (activeDesk) switchTimer = setTimeout(() => showDesk(button), 250)
+    else showDesk(button)
+  }
   button.onpointerleave = button.onblur = leaveDesk
   button.onkeydown = (e) => {
     if (e.key === 'Escape') closeDesk()
@@ -267,6 +305,13 @@ function syncOffice(entries) {
     }
   }
   // Keep desks stable when T3 reorders threads by most recent activity.
+  for (const previous of projects) {
+    const group = groups.get(previous.key)
+    if (!group || !activeDesk || activeDesk.key !== group.key) continue
+    const order = new Map(previous.members.map((entry, i) => [entry.thread?.id ?? entry.row, i]))
+    const rank = (entry) => order.get(entry.thread?.id ?? entry.row) ?? Infinity
+    group.members.sort((a, b) => rank(a) - rank(b))
+  }
   const retained = projects.map((p) => groups.get(p.key)).filter(Boolean)
   for (const p of retained) groups.delete(p.key)
   projects = retained.concat([...groups.values()])
