@@ -58,7 +58,7 @@
       (idleMs >= 45000 ? 'sleep' : idleSequence[Math.floor(idleMs / 5000)]))
     const walking = mode === 'walk' || state === 'waiting' || (detail.waiting && state === 'thinking')
     const jumping = state === 'pass' || state === 'done'
-    baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile)
+    baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile, !!detail.children?.length)
     // Follow the mouse only while resting. Relocate both pupils together,
     // preserving the original movement of each model's eyes and glasses.
     if (mode === 'look' || mode === 'sleep' || state === 'fail') {

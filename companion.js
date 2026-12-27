@@ -2,11 +2,13 @@
   const pet = document.createElement('canvas')
   pet.width = 52
   pet.height = 24
-  pet.setAttribute('aria-hidden', 'true')
-  pet.style.cssText = 'position:absolute;top:16px;left:18px;z-index:1;pointer-events:none;width:104px;height:48px;image-rendering:pixelated'
+  pet.setAttribute('role', 'button')
+  pet.setAttribute('aria-label', 'Busy T3 activity and settings')
+  pet.tabIndex = 0
+  pet.style.cssText = 'position:absolute;top:16px;left:18px;z-index:1;pointer-events:auto;cursor:pointer;width:104px;height:48px;image-rendering:pixelated'
   // Reserve space outside the painted shell, inside T3’s measured composer stack.
   const spacing = document.createElement('style')
-  spacing.textContent = '[data-busy-t3-anchor] { padding-block-start: 64px; position: relative; }'
+  spacing.textContent = '[data-busy-t3-anchor] { padding-block-start: var(--busy-space,64px); position: relative; }'
   document.head.append(spacing)
   const ink = '#25213e', mint = '#64e7c1', light = '#caffef', gold = '#ffbf55', pink = '#ff7998'
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -132,7 +134,7 @@
       return motion.matches ? 0 : Math.floor(time / (pace * speed))
     }
 
-    function draw(state, time, profile, helpers = []) {
+    function draw(state, time, profile, hasTeam = false) {
       const { provider, model, effort } = profile
       const tick = frame(time, profile)
       const beat = tick % 2
@@ -140,25 +142,6 @@
       const done = state === 'done'
       const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
       ctx.clearRect(0, 0, ctx.canvas.width, 24)
-      // Keep the team visible independently of the parent's current tool.
-      const start = idle || done || state === 'question' || state === 'approval' ? 35 : 44
-      let left = start
-      for (const [i, child] of helpers.entries()) {
-        if (child) {
-          ctx.save()
-          ctx.translate(left, 0)
-          character(child.provider, child.model, child.effort, 6, frame(time, child), 'agent')
-          ctx.restore()
-          left += 24
-          continue
-        }
-        const x = left
-        left += 12
-        const y = 15 - (tick + i) % 2
-        box(x, y, 10, 9)
-        box(x + 1, y + 1, 8, 6, [pink, gold, light][i % 3])
-        for (const eye of [3, 6]) box(x + eye, y + 3, 1, 2)
-      }
       const accent = character(provider, model, effort, y, tick, state)
       if (state === 'question') {
         // A floating question mark distinguishes answers from permission prompts.
@@ -212,7 +195,7 @@
       } else {
         for (let i = 0; i < 3; i++)
           box(29, 13 + 3 * i, 5 + (tick + i * 3) % 7, 1, color)
-        if (state === 'agent' && !helpers.length) {
+        if (state === 'agent' && !hasTeam) {
           box(42, 14 - beat, 10, 8)
           box(43, 15 - beat, 8, 6, pink)
           for (const x of [45, 48]) box(x, 17 - beat, 1, 2)
@@ -222,7 +205,7 @@
 
     return draw
   }
-  const draw = renderer(pet.getContext('2d'))
+
 
   function activity(form, stack) {
     // Pending cards can be siblings of the form, above its input.
@@ -263,26 +246,6 @@
       parseInt(badge?.getAttribute('aria-label'), 10) || 0)
   }
 
-  // Nightly keeps the active projection in ChatView's React compiler cache.
-  // Match its runs by reference or thread ID, never by a cache slot number.
-  function activeAgents(form, thread) {
-    if (Array.isArray(thread?.subagents)) return thread.subagents
-    if (!thread?.id) return []
-    let runs
-    for (let node = currentFiber(form); node; node = node.return) {
-      const props = node.memoizedProps
-      if (props?.activeThread?.id === thread.id) runs = props.activeThreadRuns
-      for (const slots of node.updateQueue?.memoCache?.data ?? []) {
-        for (const value of slots) {
-          if (!Array.isArray(value?.subagents)) continue
-          if (value.thread?.id === thread.id || (runs?.length && value.runs === runs))
-            return value.subagents
-        }
-      }
-    }
-    return []
-  }
-
   function helperProfile(agent) {
     const selection = agent?.modelSelection
     const model = agent?.executedModel || selection?.model || agent?.model || ''
@@ -294,77 +257,6 @@
     return profileFor(label.replace(/claudeAgent/gi, 'claude') + ' ' + effort)
   }
 
-  function teamFor(form, thread, count, limit) {
-    const active = activeAgents(form, thread).filter(agent =>
-      ['running', 'pending', 'waiting'].includes(agent.status) && !agent.parked)
-    const tasks = thread?.pendingBackgroundTasks?.filter(task => task.kind === 'subagent') ?? []
-    const team = active.slice(0, limit).map(helperProfile)
-    for (const task of tasks) {
-      if (team.length >= limit) break
-      const index = active.findIndex(agent =>
-        (task.childThreadId && task.childThreadId === agent.childThreadId) ||
-        (task.taskId && task.taskId === agent.id))
-      if (index >= 0) team[index] ??= helperProfile(task)
-      else if (team.length < count) team.push(helperProfile(task))
-    }
-    while (team.length < Math.min(count, limit)) team.push(null)
-    return team
-  }
-
-  let helpers = []
-  let currentProfile, last = 'idle', route, until = 0
-  function refresh() {
-    if (document.hidden) return
-    const form = document.querySelector('[data-chat-composer-form]')
-    const anchor = form?.closest('[data-chat-composer-stack]') ?? form
-    if (pet.parentElement && pet.parentElement !== anchor)
-      pet.parentElement.removeAttribute('data-busy-t3-anchor')
-    const rect = anchor?.getBoundingClientRect()
-    if (!rect || rect.width < 200 || rect.top < 0) {
-      anchor?.removeAttribute('data-busy-t3-anchor')
-      pet.remove()
-      last = 'idle'
-      return
-    }
-    if (pet.parentNode !== anchor) {
-      anchor.setAttribute('data-busy-t3-anchor', '')
-      anchor.append(pet)
-    }
-    const now = performance.now()
-    const selected = document.querySelector('[data-thread-item] [data-sidebar-row][aria-current="page"]')
-    const thread = threadFor(form, 'activeThread')
-    const rowThread = selected && threadFor(selected, 'thread')
-    const same = !thread?.id || !rowThread?.id || thread.id === rowThread.id
-    const count = Math.max(runningCount(thread), same ? runningCount(rowThread, selected) : 0)
-    const parent = thread ?? rowThread
-    helpers = []
-    let width = 44
-    for (const child of teamFor(form, parent, count, 8)) {
-      const next = width + (child ? 24 : 12)
-      if (next * 2 + 18 > rect.width) break
-      helpers.push(child)
-      width = next
-    }
-    width = Math.max(52, width)
-    if (pet.width !== width) {
-      pet.width = width
-      pet.style.width = width * 2 + 'px'
-    }
-    const state = activity(form, anchor)
-    if (route !== location.href || state !== 'idle') until = 0
-    else if (last !== 'idle') until = now + 1450
-    route = location.href
-    last = state
-    pet.dataset.busyT3 = now < until ? 'done' : state
-    const profile = currentProfile = identity(form)
-    for (const [key, value] of Object.entries(profile))
-      if (pet.dataset[key] !== value) pet.dataset[key] = value
-    draw(pet.dataset.busyT3, now, profile, helpers)
-  }
-  refresh()
-  setInterval(refresh, 180)
-  // T3 renders the provider as an unlabelled SVG. Read the owning React row's
-  // model selection, never the title or transcript, and tolerate renderer changes.
   function currentFiber(row) {
     const key = Object.keys(row).find(k => k.startsWith('__reactFiber$'))
     if (!key) return
@@ -401,58 +293,4 @@
     return 'idle'
   }
 
-  const icons = new Map()
-  const miniature = document.createElement('canvas')
-  miniature.width = 52
-  miniature.height = 24
-  const paint = renderer(miniature.getContext('2d'))
-  function sidebar() {
-    if (document.hidden) return
-    const now = performance.now()
-    const live = new Set()
-    for (const row of document.querySelectorAll('[data-thread-item] [data-sidebar-row]')) {
-      const bounds = row.getBoundingClientRect()
-      if (!bounds.width || !bounds.height || bounds.bottom < 0 || bounds.top > innerHeight) continue
-      const title = row.querySelector('span.text-start.text-sm')
-      if (!title) continue
-      const selected = row.matches('[aria-current="page"]') && pet.isConnected
-      const thread = threadFor(row, 'thread')
-      let state = selected && last !== 'idle' ? last : rowState(row, title)
-      if (state === 'idle' && (runningCount(thread, row) || (selected && helpers.length))) state = 'agent'
-      if (state === 'idle') continue
-      const profile = selected ? currentProfile : rowProfile(thread)
-      live.add(row)
-      let icon = icons.get(row)
-      if (!icon) {
-        icon = document.createElement('canvas')
-        icon.setAttribute('aria-hidden', 'true')
-        icon.width = 52
-        icon.height = 24
-        icon.style.cssText = 'pointer-events:none;flex:none;margin-left:auto;align-self:center;width:39px;height:18px;image-rendering:pixelated'
-        icons.set(row, icon)
-      }
-      const line = title.parentElement
-      if (line.lastElementChild !== icon) line.append(icon)
-      if (icon.dataset.busySidebar !== state) icon.dataset.busySidebar = state
-      if (icon.dataset.provider !== profile.provider) icon.dataset.provider = profile.provider
-      paint(state, now, profile)
-      const target = icon.getContext('2d')
-      target.clearRect(0, 0, 52, 24)
-      target.drawImage(miniature, 0, 0)
-    }
-    for (const [row, icon] of icons) {
-      if (!live.has(row)) {
-        icon.remove()
-        icons.delete(row)
-      }
-    }
-  }
-  sidebar()
-  setInterval(sidebar, 300)
-
-  // Keep fast gestures smooth without scanning the timeline more frequently.
-  setInterval(() => {
-    if (!document.hidden && pet.isConnected && !motion.matches)
-      draw(pet.dataset.busyT3, performance.now(), currentProfile, helpers)
-  }, 80)
 })()

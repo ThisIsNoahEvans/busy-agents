@@ -5,7 +5,7 @@ root="$HOME/.busy-t3"
 label=local.busy-t3
 plist="$HOME/Library/LaunchAgents/$label.plist"
 mkdir -p "$root" "$HOME/Library/LaunchAgents"
-cp build.mjs source.mjs companion.js T3-LICENSE package.json package-lock.json "$root/"
+cp build.mjs source.mjs companion.js signals.js sprites.js controls.js office.js stage.js T3-LICENSE package.json package-lock.json "$root/"
 cd "$root"
 npm ci --omit=dev --ignore-scripts
 node build.mjs
