@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-root="$HOME/.busy-t3"
-label=local.busy-t3
+root="$HOME/.busy-agents"
+label=local.busy-agents
 plist="$HOME/Library/LaunchAgents/$label.plist"
 mkdir -p "$root" "$HOME/Library/LaunchAgents"
 cp build.mjs source.mjs companion.js signals.js sprites.js controls.js office.js stage.js LICENSE T3-LICENSE package.json package-lock.json "$root/"

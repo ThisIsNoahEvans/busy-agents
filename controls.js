@@ -3,13 +3,13 @@
     size: 1, speed: 1, sidebar: true, idle: true, skin: 'classic', seasonal: false,
     reduced: false, sound: false, demo: false, assignments: {}, office: true
   }
-  const preferencesKey = 'busy-t3.preferences.v1'
+  const preferencesKey = 'busy-agents.preferences.v1'
   const avatars = { codex: 'Codex', claude: 'Claude', gemini: 'Gemini', grok: 'Grok', local: 'Local' }
   const skins = { classic: 'Classic', pastel: 'Pastel', neon: 'Neon' }
   const sizes = [0.75, 1, 1.25, 1.5]
   const speeds = [0.5, 0.75, 1, 1.5, 2]
   try {
-    const saved = JSON.parse(localStorage.getItem(preferencesKey))
+    const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? localStorage.getItem('busy-t3.preferences.v1'))
     if (saved) {
       for (const key of Object.keys(settings)) {
         if (key !== 'demo' && typeof settings[key] === 'boolean' && typeof saved[key] === 'boolean')
@@ -90,9 +90,9 @@
     `)
     const panel = make('section', root)
     panel.setAttribute('role', 'dialog')
-    panel.setAttribute('aria-label', 'Busy T3')
+    panel.setAttribute('aria-label', 'Busy Agents')
     const header = make('header', panel)
-    const heading = make('span', header, 'Busy T3')
+    const heading = make('span', header, 'Busy Agents')
     const button = (parent, name, action) => {
       const el = make('button', parent, name)
       el.type = 'button'
@@ -137,7 +137,7 @@
     }
     function preferences() {
       clearInterval(timer)
-      heading.textContent = 'Busy T3 settings'
+      heading.textContent = 'Busy Agents settings'
       content.replaceChildren()
       footer.replaceChildren()
       const scale = list => Object.fromEntries(list.map(n => [n, n * 100 + '%']))
@@ -183,7 +183,7 @@
       reply:'Replying', done:'Complete', pr:'Pull request', limit:'Rate limited', test:'Testing'
     })[state] || titleCase(state)
     function overview() {
-      heading.textContent = settings.demo ? 'Busy T3 demo' : 'Busy T3'
+      heading.textContent = settings.demo ? 'Busy Agents demo' : 'Busy Agents'
       content.replaceChildren()
       footer.replaceChildren()
       const stats = make('div', content)
@@ -232,7 +232,7 @@
     }
 
     const dismiss = button(header, '×', () => close())
-    dismiss.setAttribute('aria-label', 'Close Busy T3')
+    dismiss.setAttribute('aria-label', 'Close Busy Agents')
     controls = {anchor:element, close}
     document.body.append(host)
     window.addEventListener('pointerdown', outside, true)
