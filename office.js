@@ -1,5 +1,31 @@
-// The shelf owns its header and thread rows. Insert one sibling so collapsing,
-// dragging and activating a thread still use T3's native controls.
+// Use the same project identity as the T3 row, including the environment.
+function projectDesk(row, title, thread) {
+  let props
+  for (let node = currentFiber(row); node; node = node.return) {
+    if (node.memoizedProps?.thread === thread && thread) {
+      props = node.memoizedProps
+      break
+    }
+  }
+  const project = props?.project
+  const id = thread?.projectId ?? project?.id
+  const env = thread?.environmentId ?? project?.environmentId
+  const name = props?.projectDisplayName || project?.title || 'Unassigned'
+  const key = id == null ? row : JSON.stringify([env, id])
+  const badge = project?.projectIcon
+  const image = row.querySelector('img.object-contain[alt=""]')
+  const svg = badge?.kind === 'lucide' && row.querySelector('span.size-4[aria-hidden] > svg')
+  return {
+    key,
+    name,
+    env: props?.environmentLabel,
+    icon: badge?.emoji || badge?.text || name.slice(0, 1).toUpperCase(),
+    image: image?.currentSrc || image?.src,
+    svg,
+    title: thread?.title || title.firstChild?.textContent || 'Thread',
+  }
+}
+
 const office = document.createElement('li')
 office.dataset.busyOffice = ''
 office.style.cssText = 'list-style:none;margin:2px 8px 8px;min-width:0;flex:none'
@@ -7,57 +33,291 @@ const room = document.createElement('div')
 office.append(room)
 const interior = room.attachShadow({ mode: 'open' })
 interior.innerHTML = `<style>
-    :host{display:block;position:relative;border-radius:8px;overflow:hidden;background:#24213c;color:#eee;user-select:none}
-    canvas{width:100%;display:block;image-rendering:pixelated}
-    header{display:flex;align-items:center;gap:6px;background:#19182b;padding:4px 8px;font:600 11px system-ui}
-    strong{margin-right:auto;font:inherit}span{color:#b8b3d6;font-variant-numeric:tabular-nums}
-    button{background:transparent;color:inherit;border:0;cursor:pointer;font:inherit;padding:2px 5px}
-    button:hover,button:focus-visible{background:#ffffff20;border-radius:4px}
-    nav{display:flex;position:absolute;bottom:0;left:0;width:100%;height:65%}
-    nav button{flex:1}
-  </style><header><strong>Office</strong><span></span><button aria-label="Previous desks">‹</button><button aria-label="Next desks">›</button></header>
-  <canvas width="180" height="66" aria-hidden="true"></canvas><nav aria-label="Working threads"></nav>`
+:host{display:block;border-radius:9px;overflow:hidden;background:#24213c;color:#eee;font:12px system-ui}
+canvas{width:100%;display:block;image-rendering:pixelated}
+header{display:flex;align-items:center;gap:5px;background:#19182b;padding:5px 8px;font:600 11px system-ui}
+strong{margin-right:auto}span{color:#b8b3d6;font-variant-numeric:tabular-nums}
+button{background:transparent;color:inherit;border:0;cursor:pointer;font:inherit;padding:2px 5px}
+button:disabled{cursor:default}
+button:enabled:hover,button:focus-visible{background:#ffffff16;outline:1px solid #ae9ae0;outline-offset:-1px;border-radius:5px}
+section{position:relative}
+nav{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);position:absolute;inset:18.333% 0 0}
+nav button{position:relative;min-width:0;padding:0}
+nav b{position:absolute;bottom:1%;left:4%;width:92%;font:550 clamp(9px,3.8cqw,13px)/1.3 system-ui;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+nav i,nav em{position:absolute;top:3%;left:7%;display:grid;place-items:center;background:#19182b;border-radius:4px;font:650 10px system-ui;min-width:16px;height:16px}
+nav em{left:auto;right:7%;padding:0 3px;color:#85efd2}
+i img,i svg{width:14px;height:14px;object-fit:contain}
+section{container-type:inline-size}
+</style><header><strong>Office</strong><span></span><button aria-label="Previous floor">‹</button><button aria-label="Next floor">›</button></header>
+<section><canvas width="180" height="180" aria-hidden="true"></canvas><nav aria-label="Working projects"></nav></section>`
 const floor = interior.querySelector('canvas').getContext('2d')
 const desks = interior.querySelector('nav')
-let staff = [],
-  floorIndex = 0
 const arrows = [...interior.querySelectorAll('header button')]
+let projects = [],
+  floorIndex = 0,
+  activeDesk,
+  hideTimer
+const pageSize = 9
+const deskAt = (i) => projects[floorIndex * pageSize + i]
+function badgeFor(project) {
+  const badge = document.createElement('i')
+  badge.setAttribute('aria-hidden', 'true')
+  badge.textContent = project.icon
+  if (project.image) {
+    const img = document.createElement('img')
+    img.alt = ''
+    img.onerror = () => img.replaceWith(project.icon)
+    img.src = project.image
+    badge.replaceChildren(img)
+  } else if (project.svg) {
+    const copy = project.svg.cloneNode(true)
+    copy.style.color = getComputedStyle(project.svg).color
+    badge.replaceChildren(copy)
+  }
+  return badge
+}
+
+// The top layer keeps the inspector outside the scrolling shelf's clipping area.
+const card = document.createElement('div')
+card.setAttribute('popover', 'manual')
+card.dataset.busyProject = ''
+card.style.cssText =
+  'position:fixed;inset:auto;margin:0;width:min(344px,calc(100vw - 20px));max-height:calc(100dvh - 20px);padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #464458;border-radius:13px;background:#1c1b29;color:#faf9ff;box-shadow:0 14px 40px #0006'
+const panel = card.attachShadow({ mode: 'open' })
+panel.innerHTML = `<style>
+header{position:sticky;top:0;display:flex;align-items:center;gap:10px;padding:14px;background:#242337;border-bottom:1px solid #39384a;font:650 15px system-ui;overflow-wrap:anywhere}
+i{font:600 17px system-ui;display:grid;place-items:center;border-radius:7px;width:30px;height:30px;background:#38364d;flex:none}
+img,svg{width:22px;height:22px}
+small{display:block;font:12px/1.45 system-ui;color:#bcbacb;margin-top:3px}
+button{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;text-align:left;background:none;border:0;border-bottom:1px solid #323143;color:inherit;font:550 13px/1.4 system-ui;overflow-wrap:anywhere;cursor:pointer}
+button:hover,button:focus-visible{background:#343148;outline-offset:-2px}
+canvas{width:52px;height:24px;image-rendering:pixelated;flex:none}
+b{font-weight:600;color:#82e9cb}
+</style><header></header><div></div>`
+const list = panel.querySelector('div')
+let switchTimer
+function closeDesk() {
+  clearTimeout(switchTimer)
+  clearTimeout(hideTimer)
+  activeDesk = undefined
+  if (card.isConnected) {
+    card.hidePopover()
+    card.remove()
+  }
+}
+function leaveDesk() {
+  clearTimeout(switchTimer)
+  clearTimeout(hideTimer)
+  hideTimer = setTimeout(closeDesk, 320)
+}
+card.onpointerenter = () => {
+  clearTimeout(switchTimer)
+  clearTimeout(hideTimer)
+}
+card.onpointerleave = leaveDesk
+card.onfocusin = () => clearTimeout(hideTimer)
+card.onfocusout = () => {
+  if (!panel.activeElement) leaveDesk()
+}
+card.onkeydown = (e) => {
+  if (e.key === 'Escape') {
+    activeDesk?.button.focus()
+    closeDesk()
+    e.stopPropagation()
+  }
+}
+function updateCard() {
+  if (!activeDesk) return
+  const { button, key } = activeDesk
+  const project = button.project
+  if (project?.key !== key || !button.isConnected) return closeDesk()
+  const { members } = project
+  const heading = panel.querySelector('header')
+  const summary = [project.env, members.length + ' active thread' + (members.length === 1 ? '' : 's')]
+    .filter(Boolean)
+    .join(' · ')
+  if (activeDesk.heading !== summary + project.name) {
+    const name = document.createElement('div'),
+      meta = document.createElement('small')
+    meta.textContent = summary
+    name.append(project.name, meta)
+    heading.replaceChildren(badgeFor(project), name)
+    activeDesk.heading = summary + project.name
+  }
+  const labels = {
+    pr: 'Pull request',
+    question: 'Needs an answer',
+    approval: 'Needs approval',
+    thinking: 'Working',
+    read: 'Reading',
+    edit: 'Editing',
+    web: 'Browsing',
+    command: 'Running a command',
+    reply: 'Replying',
+    agent: 'Delegating',
+    test: 'Testing',
+  }
+  members.forEach(({ row, detail, title, thread }, index) => {
+    let action = list.children[index]
+    if (!action) {
+      action = document.createElement('button')
+      action.innerHTML =
+        '<canvas width="52" height="24" aria-hidden="true"></canvas><div><span></span><small><b></b> · <span></span></small></div>'
+      list.append(action)
+    }
+    action.onclick = () => {
+      closeDesk()
+      row.click()
+    }
+    const { provider, model, effort } = detail.profile
+    const values = [
+      title,
+      labels[detail.state] || detail.state,
+      [
+        detail.modelName ||
+          thread?.modelSelection?.model ||
+          [avatars[provider], model !== 'standard' && model].filter(Boolean).join(' '),
+        effort,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ]
+    action.querySelectorAll('span,b').forEach((el, i) => {
+      if (el.textContent !== values[i]) el.textContent = values[i]
+    })
+    const ctx = action.firstChild.getContext('2d')
+    ctx.clearRect(0, 0, 52, 24)
+    ctx.drawImage(sprite(detail, performance.now()), 0, 0)
+  })
+  while (list.children.length > members.length) list.lastChild.remove()
+  const rect = button.getBoundingClientRect()
+  const edge = office.getBoundingClientRect()
+  const x =
+    edge.right + card.offsetWidth + 16 < innerWidth
+      ? edge.right + 6
+      : edge.left > card.offsetWidth + 16
+        ? edge.left - card.offsetWidth - 6
+        : rect.right + card.offsetWidth + 16 < innerWidth
+          ? rect.right + 6
+          : rect.left - card.offsetWidth - 6
+  card.style.left = Math.max(8, x) + 'px'
+  card.style.top = Math.max(8, Math.min(rect.top - 12, innerHeight - card.offsetHeight - 10)) + 'px'
+}
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (
+      activeDesk &&
+      !event.composedPath().includes(card) &&
+      !event.composedPath().includes(activeDesk.button)
+    )
+      closeDesk()
+  },
+  true,
+)
+function showDesk(button) {
+  clearTimeout(switchTimer)
+  if (!button.project) return
+  clearTimeout(hideTimer)
+  activeDesk = { key: button.project.key, button }
+  if (!card.isConnected) {
+    document.body.append(card)
+    card.showPopover()
+  }
+  card.scrollTop = 0
+  updateCard()
+}
+for (let i = 0; i < pageSize; i++) {
+  const button = document.createElement('button')
+  button.onfocus = () => showDesk(button)
+  button.onpointerenter = () => {
+    if (!button.project) return
+    clearTimeout(hideTimer)
+    clearTimeout(switchTimer)
+    // Give the pointer time to cross adjacent desks on its way to the card.
+    if (activeDesk) switchTimer = setTimeout(() => showDesk(button), 250)
+    else showDesk(button)
+  }
+  button.onpointerleave = button.onblur = leaveDesk
+  button.onkeydown = (e) => {
+    if (e.key === 'Escape') closeDesk()
+  }
+  button.onclick = () => {
+    if (button.project.members.length === 1) {
+      closeDesk()
+      button.project.members[0].row.click()
+    } else {
+      showDesk(button)
+      list.firstChild.focus({ preventScroll: true })
+    }
+  }
+  desks.append(button)
+}
 arrows.forEach(
   (button, i) =>
     (button.onclick = () => {
-      const pages = Math.ceil(staff.length / 3)
+      closeDesk()
+      const pages = Math.ceil(projects.length / pageSize)
       floorIndex = (floorIndex + pages + (i ? 1 : -1)) % pages
       seat()
+      drawOffice(still() ? 0 : performance.now())
     }),
 )
 function seat() {
-  const pages = Math.ceil(staff.length / 3)
-  if (floorIndex >= pages) floorIndex = 0
+  const pages = Math.ceil(projects.length / pageSize)
+  floorIndex = Math.min(floorIndex, pages - 1)
+  const total = projects.reduce((sum, p) => sum + p.members.length, 0)
+  const label = total + ' active' + (pages > 1 ? ' · Floor ' + (floorIndex + 1) + ' / ' + pages : '')
   const count = interior.querySelector('span')
-  const label = pages > 1 ? 'Floor ' + (floorIndex + 1) + ' / ' + pages : staff.length + ' active'
   if (count.textContent !== label) count.textContent = label
   for (const button of arrows) button.hidden = pages < 2
-  for (let i = 0; i < 3; i++) {
-    const entry = staff[floorIndex * 3 + i]
-    let button = desks.children[i]
-    if (!button) {
-      button = document.createElement('button')
-      button.onclick = () => staff[floorIndex * 3 + i]?.row.click()
-      desks.append(button)
+  Array.from(desks.children).forEach((button, i) => {
+    const p = deskAt(i)
+    button.project = p
+    const name = p ? p.name + ' · ' + p.members.length + ' active' : 'Empty desk'
+    const signature = JSON.stringify([name, p?.icon, p?.image, p?.svg?.outerHTML])
+    if (signature === button.signature) return
+    button.signature = signature
+    button.disabled = !p
+    button.setAttribute('aria-label', name)
+    button.replaceChildren()
+    if (!p) return
+    const title = document.createElement('b')
+    title.textContent = p.name
+    button.append(badgeFor(p), title)
+    if (p.members.length > 1) {
+      const number = document.createElement('em')
+      number.textContent = '×' + p.members.length
+      button.append(number)
     }
-    button.disabled = !entry
-    const name = entry?.row.getAttribute('aria-label') || 'Empty desk'
-    if (button.title !== name) {
-      button.title = name
-      button.setAttribute('aria-label', name)
-    }
-  }
+  })
+  updateCard()
 }
 function syncOffice(entries) {
   const header = document.querySelector('[data-testid="sidebar-working-header"]')
-  const folded = header?.querySelector('[aria-expanded="false"]')
-  staff = entries.filter((e) => e.row.closest('[data-sidebar-section="working"]'))
-  if (!header || folded || !settings.office || !staff.length) {
+  const groups = new Map()
+  if (settings.office && header && !header.querySelector('[aria-expanded="false"]')) {
+    for (const entry of entries) {
+      if (!entry.row.closest('[data-sidebar-section="working"]')) continue
+      const p = projectDesk(entry.row, entry.title, entry.thread)
+      if (!groups.has(p.key)) groups.set(p.key, { ...p, members: [] })
+      groups.get(p.key).members.push({ ...entry, title: p.title })
+    }
+  }
+  // Keep desks stable when T3 reorders threads by most recent activity.
+  for (const previous of projects) {
+    const group = groups.get(previous.key)
+    if (!group || !activeDesk || activeDesk.key !== group.key) continue
+    const order = new Map(previous.members.map((entry, i) => [entry.thread?.id ?? entry.row, i]))
+    const rank = (entry) => order.get(entry.thread?.id ?? entry.row) ?? Infinity
+    group.members.sort((a, b) => rank(a) - rank(b))
+  }
+  const retained = projects.map((p) => groups.get(p.key)).filter(Boolean)
+  for (const p of retained) groups.delete(p.key)
+  projects = retained.concat([...groups.values()])
+  if (!projects.length) {
+    floorIndex = 0
+    closeDesk()
     office.remove()
     return
   }
@@ -71,7 +331,7 @@ function drawOffice(time) {
     floor.fillRect(x, y, w, h)
   }
   const tick = Math.floor(time / 350)
-  r(0, 0, 180, 66, '#302d50')
+  r(0, 0, 180, 180, '#302d50')
   // Skyline with three panes, distant stars and a train.
   r(32, 3, 116, 30, '#181a33')
   for (let i = 0; i < 4; i++) r(34, 5 + 6 * i, 112, 6, ['#464684', '#625b9f', '#a476a3', '#ed9c88'][i])
@@ -94,23 +354,38 @@ function drawOffice(time) {
   r(159, 6, 10, 10, '#fff1ce')
   r(163, 8, 1, 4, ink)
   r(163, 11, 4, 1, ink)
-  r(0, 56, 180, 10, '#19192c')
-  for (let i = 0; i < 3; i++) {
-    const x = 60 * i + 4,
-      person = staff[floorIndex * 3 + i]
-    r(x + 3, 54, 4, 11, '#60485b')
-    r(x + 45, 54, 4, 11, '#60485b')
-    r(x, 53, 52, 3, '#cd916b')
-    r(x, 56, 52, 2, '#895763')
-    if (person) {
-      floor.save()
-      floor.translate(x, 29)
-      floor.drawImage(sprite(person.detail, time), 0, 0)
-      floor.restore()
+  for (let i = 0; i < 9; i++) {
+    const x = 60 * (i % 3) + 4,
+      y = 33 + 49 * Math.floor(i / 3),
+      group = deskAt(i)
+    r(x - 4, y, 60, 49, '#272541')
+    r(x - 4, y + 34, 60, 15, '#19192c')
+    r(x + 2, y + 28, 4, 9, '#60485b')
+    r(x + 46, y + 28, 4, 9, '#60485b')
+    r(x, y + 28, 52, 3, '#cd916b')
+    r(x, y + 31, 52, 2, '#895763')
+    if (group) {
+      const members = group.members
+      const offset = Math.floor(time / 3000) % members.length
+      if (members.length === 1) floor.drawImage(sprite(members[0].detail, time), x + 4, y + 4)
+      else {
+        for (let j = 0; j < 2; j++)
+          floor.drawImage(
+            sprite(members[(offset + j) % members.length].detail, time),
+            0,
+            0,
+            24,
+            24,
+            x + 2 + j * 25,
+            y + 4,
+            24,
+            24,
+          )
+      }
     } else {
-      r(x + 15, 40, 20, 12, ink)
-      r(x + 17, 42, 16, 8, '#494365')
-      r(x + 19, 52, 12, 1, ink)
+      r(x + 15, y + 15, 20, 12, ink)
+      r(x + 17, y + 17, 16, 8, '#494365')
+      r(x + 19, y + 27, 12, 1, ink)
     }
   }
 }

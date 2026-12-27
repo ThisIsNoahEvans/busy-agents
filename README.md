@@ -46,7 +46,7 @@ The sidebar uses an internal React row property because the provider logo has no
 
 ## Office and controls
 
-The Working shelf shows an office when the section is expanded and has active rows. Click an occupied desk to open its thread. Page through floors for more than three threads. Sidebar avatars and the office can be switched off independently.
+The Working shelf shows an office when the section is expanded and has active rows. Threads from the same project and environment share a desk. Each floor holds nine projects. Desks display the project icon when available, with a letter fallback. Hover or focus a desk to see its active threads, models and current activities. Click a single-thread desk to open it directly, or select a thread from the shared card. Press Escape to dismiss the card. Sidebar avatars and the office can be switched off independently.
 
 Click the companion or focus it and press Enter to inspect activity, model family, effort, elapsed time and available usage figures. A helper opens its thread where T3 exposes a destination. Otherwise use T3's Subagents panel. Open **Settings** from the companion or press **Cmd/Ctrl + Shift + comma** even when idle characters are hidden.
 

@@ -197,9 +197,48 @@ try {
   })
   const office = page.locator('[data-busy-office]')
   await office.waitFor({timeout:2000})
-  if (process.env.OFFICE_CAPTURE) await office.screenshot({path:process.env.OFFICE_CAPTURE})
   await office.locator('nav button').first().click()
   assert.equal(await page.locator('[data-opened=yes]').count(),1)
+  await page.locator('ul').evaluate(el => {
+    el.querySelectorAll('[data-thread-item]').forEach(row=>row.remove())
+    for(let i=0;i<40;i++){
+      const projectId=i%10, item=document.createElement('li')
+      const title='Task '+i
+      item.dataset.threadItem=i
+      item.dataset.sidebarSection='working'
+      item.innerHTML='<div style="display:flex" data-sidebar-row><span class="text-start text-sm"></span></div>'
+      const row=item.firstChild
+      row.setAttribute('aria-label',title+', Working, Project')
+      row.firstChild.textContent=title
+      row.onclick=()=>item.dataset.opened='yes'
+      row.__reactFiber$test={memoizedProps:{projectDisplayName:'Project '+projectId,project:{projectIcon:{kind:'emoji',emoji:'🌿'}},
+        thread:{id:i,title,projectId,environmentId:'local',modelSelection:{model:['claude','gemini','codex'][i%3]}}}}
+      el.append(item)
+    }
+  })
+  const card=page.locator('[data-busy-project]')
+  const desk=office.locator('nav button').first()
+  await office.getByText('40 active · Floor 1 / 2').waitFor({timeout:2500})
+  assert.equal(await office.locator('nav button:enabled').count(),9)
+  assert.equal(await desk.locator('i').textContent(),'🌿')
+  await page.mouse.move(0,0)
+  await desk.hover()
+  await card.getByText('Task 30',{exact:true}).waitFor({timeout:2000})
+  assert.equal(await card.locator('button').count(),4)
+  if(process.env.OFFICE_CAPTURE) await page.screenshot({path:process.env.OFFICE_CAPTURE})
+  await card.getByText('Task 20',{exact:true}).click()
+  assert.equal(await page.locator('[data-opened=yes]').getAttribute('data-thread-item'),'20')
+  await office.getByLabel('Next floor').click()
+  assert.equal(await office.locator('nav button:enabled').count(),1)
+  await desk.focus()
+  await card.getByText('Task 39',{exact:true}).waitFor({timeout:2000})
+  await page.keyboard.press('Escape')
+  await card.waitFor({state:'detached',timeout:2000})
+  await page.locator('[data-thread-item="9"]').evaluate(item=>item.firstChild.__reactFiber$test.memoizedProps.thread.environmentId='remote')
+  await office.getByText('×3',{exact:true}).waitFor({timeout:2500})
+  assert.equal(await office.locator('nav button:enabled').count(),2)
+  await page.locator('[data-thread-item]').evaluateAll(rows=>rows.forEach((row,i)=>row.firstChild.__reactFiber$test.memoizedProps.thread.projectId=i))
+  await office.getByText('40 active · Floor 2 / 5').waitFor({timeout:2500})
   await page.locator('[data-testid=sidebar-working-header] button').evaluate(el => el.setAttribute('aria-expanded','false'))
   await office.waitFor({state:'detached',timeout:2000})
   await page.locator('ul').evaluate(el => el.remove())
