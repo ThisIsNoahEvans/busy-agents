@@ -129,7 +129,7 @@ try {
     row.textContent = 'Editing'
   })
   await wait('edit')
-  assert.ok(await petCanvas.evaluate(c => c.getContext('2d').getImageData(57, 17, 1, 1).data[3] > 0))
+  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').getContext('2d').getImageData(57, 17, 1, 1).data[3] > 0, null, {timeout:2000})
   await first.locator('[role="img"]').evaluate(el => el.remove())
   await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 52)
   await page.locator('form button').evaluate(el => el.remove())
@@ -187,7 +187,41 @@ try {
   assert.equal(await firstIcon.evaluate(el => getComputedStyle(el).pointerEvents), 'none')
   await page.locator('[data-sidebar-row] span').first().evaluate(el => el.replaceWith(document.createElement('input')))
   await page.locator('[data-provider="local"][data-busy-sidebar]').waitFor({state:'detached',timeout:2000})
+  await page.locator('ul').evaluate(el => {
+    el.style.cssText = 'width:300px;background:#111;color:white;padding:0'
+    el.insertAdjacentHTML('afterbegin','<li data-testid="sidebar-working-header"><button aria-expanded="true">Working</button></li>')
+    for (const item of el.querySelectorAll('[data-thread-item]')) {
+      item.dataset.sidebarSection = 'working'
+      item.firstChild.onclick = () => item.dataset.opened = 'yes'
+    }
+  })
+  const office = page.locator('[data-busy-office]')
+  await office.waitFor({timeout:2000})
+  if (process.env.OFFICE_CAPTURE) await office.screenshot({path:process.env.OFFICE_CAPTURE})
+  await office.locator('nav button').first().click()
+  assert.equal(await page.locator('[data-opened=yes]').count(),1)
+  await page.locator('[data-testid=sidebar-working-header] button').evaluate(el => el.setAttribute('aria-expanded','false'))
+  await office.waitFor({state:'detached',timeout:2000})
   await page.locator('ul').evaluate(el => el.remove())
+  await petCanvas.evaluate(el=>el.style.pointerEvents='auto')
+  await petCanvas.click()
+  const panel = page.locator('[data-busy-controls]')
+  await panel.getByText('Settings',{exact:true}).click({timeout:2000})
+  await panel.getByLabel('Skin').selectOption('pastel')
+  await panel.getByText('Start demo').click()
+  await page.keyboard.press('Control+Shift+Comma')
+  await panel.getByText('Stop demo').click({timeout:2000})
+  await page.waitForFunction(() => !document.querySelector('[data-busy-controls]'))
+  await page.locator('form').evaluate(form => {
+    const activeThread = {id:'work',activityRunStatus:'running',turnItems:[{type:'command_execution',input:'npm test',exitCode:1}], contextUsage:{usedTokens:75,maxTokens:100}}
+    form.__reactFiber$test = {memoizedProps:{activeThread}}
+  })
+  await wait('fail')
+  await petCanvas.click()
+  await panel.getByText('75%',{exact:true}).waitFor({timeout:2000})
+  await page.keyboard.press('Escape')
+  await page.locator('form').evaluate(form => form.__reactFiber$test.memoizedProps.activeThread.turnItems[0].exitCode=0)
+  await wait('pass')
   assert.deepEqual(errors, [])
   console.log('Build, fallback and companion states passed')
 } finally {

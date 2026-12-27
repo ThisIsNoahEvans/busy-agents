@@ -14,7 +14,9 @@ const out = resolve(process.argv[3] || join(homedir(), '.busy-t3/frontend'))
 if ([source, out].some(p => (p === source ? out : source).startsWith(p + '/')) || source === out)
   throw Error('Choose separate source and destination directories')
 const html = archive?.html ?? read(join(source, 'index.html'), 'utf8')
-const script = read(join(root, 'companion.js'))
+const parts = ['signals', 'sprites', 'controls', 'office', 'stage']
+const modules = parts.map(name => read(join(root, name + '.js'), 'utf8')).join('\n')
+const script = read(join(root, 'companion.js'), 'utf8').replace(/\}\)\(\)\s*$/, () => modules + '\n})()')
 const key = createHash('sha256').update(source).update(html).update(script).digest('hex')
 const index = join(out, 'index.html')
 if (existsSync(index)) {

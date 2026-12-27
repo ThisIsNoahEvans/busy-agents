@@ -1,0 +1,337 @@
+const display = pet.getContext('2d')
+const tile = document.createElement('canvas')
+tile.width = 52
+tile.height = 24
+const brush = tile.getContext('2d')
+const still = () => settings.reduced || motion.matches
+function sprite(detail, time) {
+  const profile = detail.profile || profileFor('')
+  const override = settings.assignments[profile.provider]
+  brush.clearRect(0, 0, 52, 24)
+  scene(
+    brush,
+    detail.state,
+    still() ? 0 : time * settings.speed,
+    override ? { ...profile, provider: override } : profile,
+    detail,
+    { ...settings, reducedMotion: still() },
+  )
+  return tile
+}
+
+const showcase = [
+  ...nativeStates,
+  'test',
+  'pass',
+  'fail',
+  'commit',
+  'push',
+  'pr',
+  'review',
+  'install',
+  'debug',
+  'delete',
+  'image',
+  'compact',
+  'limit',
+  'offline',
+  'error',
+  'waiting',
+  ...new Set(idleSequence),
+  'sleep',
+  'wake',
+]
+const models = [
+  'Claude Sonnet Low',
+  'Codex High',
+  'Gemini Flash Minimal',
+  'Grok Fast Medium',
+  'Local Medium',
+  'Claude Opus Max',
+  'Gemini Pro High',
+  'Claude Haiku Low',
+  'Codex Mini Medium',
+]
+let demoStart,
+  current,
+  idleSince = 0,
+  lastTyping = -Infinity,
+  pointer = 0
+let route,
+  until = 0,
+  last = 'idle',
+  available = 0
+const actors = new Map()
+function demo(now) {
+  demoStart ??= now
+  const step = Math.floor(((now - demoStart) * settings.speed) / 2200)
+  const name = showcase[step % showcase.length]
+  const idle = idleSequence.includes(name) || ['wake', 'sleep'].includes(name)
+  const state = idle ? 'idle' : name
+  const team = ['agent', 'edit', 'command'].includes(state)
+  return {
+    state,
+    idleAction: idle ? name : undefined,
+    profile: profileFor(models[step % models.length]),
+    context: [10, 55, 80, 94][step % 4],
+    children: team
+      ? ['read', 'test', 'debug'].map((state, i) => ({
+          id: 'demo' + i,
+          state,
+          profile: profileFor(models[i + 1]),
+        }))
+      : [],
+  }
+}
+
+function updateTeam(detail, now) {
+  const live = new Set()
+  for (const child of detail.children.slice(0, 8)) {
+    live.add(child.id)
+    const prev = actors.get(child.id)
+    actors.set(child.id, { child, joined: prev?.left ? now : (prev?.joined ?? now) })
+  }
+  for (const [id, actor] of actors) {
+    if (live.has(id)) continue
+    const result = detail.completedChildren?.find((c) => c.id === id)
+    if ((!result && !settings.demo) || still()) {
+      actors.delete(id)
+      continue
+    }
+    actor.left ??= now
+    actor.outcome = result?.state ?? (id === 'demo2' ? 'fail' : 'pass')
+    if (now - actor.left >= 1850) actors.delete(id)
+  }
+}
+
+function paintTeam(now) {
+  if (!current || !pet.isConnected) return
+  const frozen = still()
+  const elapsed = (now - idleSince) * settings.speed
+  const walking =
+    current.state === 'idle' &&
+    !actors.size &&
+    !frozen &&
+    (current.idleAction === 'walk' || (!settings.demo && elapsed >= 25000 && elapsed < 30000))
+  const distance = Math.min(260, Math.max(0, available - pet.width * 2 * settings.size - 30))
+  const step = settings.demo
+    ? (((now - demoStart) * settings.speed) % 2200) / 2200
+    : (elapsed - 25000) / 5000
+  pet.style.left = 18 + (walking ? Math.round(distance * Math.sin(step * Math.PI) ** 2) : 0) + 'px'
+  display.clearRect(0, 0, pet.width, 24)
+  const celebrating = [...actors.values()].some((a) => a.left && a.outcome === 'pass' && now - a.left > 650)
+  const state =
+    celebrating && !['approval', 'question', 'error'].includes(current.state) ? 'done' : current.state
+  display.drawImage(
+    sprite({ ...current, state, mouseX: pointer, typing: now - lastTyping < 1200, idleMs: elapsed }, now),
+    0,
+    0,
+  )
+  for (const actor of actors.values()) {
+    if (actor.x == null) continue
+    const { child, x, left, joined, width } = actor
+    const age = now - (left || joined)
+    const travel = frozen ? 0 : left ? Math.max(0, (age - 1200) / 600) : Math.max(0, 1 - age / 550)
+    const offset = Math.round(travel * width)
+    display.save()
+    display.beginPath()
+    display.rect(x, 0, width, 24)
+    display.clip()
+    display.translate(x + offset, travel && !frozen ? -Math.round(Math.abs(Math.sin(age / 80)) * 2) : 0)
+    if (child.profile) {
+      const pose = left ? actor.outcome : child.state
+      display.drawImage(sprite({ ...child, state: pose }, now), 0, 0, width, 24, 0, 0, width, 24)
+    } else {
+      display.fillStyle = pink
+      display.fillRect(1, 15, 9, 8)
+      display.fillStyle = ink
+      for (const eye of [3, 7]) display.fillRect(eye, 17, 1, 2)
+    }
+    if (left && age > 700) {
+      display.fillStyle = light
+      display.fillRect(20, 11 + Math.round(Math.sin(age / 80) * 2), 3, 4)
+    }
+    display.restore()
+    if (!frozen && age < 800) {
+      const progress = left ? 1 - age / 800 : age / 800
+      const px = Math.round(16 + (x - 8) * progress),
+        py = 6 - Math.round(5 * Math.sin(progress * Math.PI))
+      display.fillStyle = light
+      display.fillRect(px, py, 7, left ? 5 : 1)
+      display.fillRect(px + 2, py + 1, 4, 2)
+      display.fillStyle = left ? ink : mint
+      display.fillRect(px + 1, py + 3, left ? 5 : 2, 1)
+    }
+  }
+}
+
+function refresh() {
+  if (document.hidden) return
+  const form = document.querySelector('[data-chat-composer-form]')
+  const anchor = form?.closest('[data-chat-composer-stack]') ?? form
+  if (pet.parentElement && pet.parentElement !== anchor) {
+    pet.parentElement.removeAttribute('data-busy-t3-anchor')
+    pet.parentElement.style.removeProperty('--busy-space')
+    pet.remove()
+  }
+  const rect = anchor?.getBoundingClientRect()
+  if (!rect || rect.width < 200 || rect.top < 0) {
+    anchor?.removeAttribute('data-busy-t3-anchor')
+    pet.remove()
+    current = null
+    actors.clear()
+    return
+  }
+  const now = performance.now()
+  const selected = document.querySelector('[data-thread-item] [data-sidebar-row][aria-current="page"]')
+  const thread = threadFor(form, 'activeThread')
+  if (!settings.demo) demoStart = undefined
+  const key = location.href + '|' + thread?.id + '|' + settings.demo
+  if (key !== route) {
+    actors.clear()
+    until = 0
+    last = 'idle'
+    idleSince = now
+    route = key
+  }
+  const next = settings.demo
+    ? demo(now)
+    : { ...signals(form, anchor, thread, selected), profile: identity(form) }
+  if (!settings.demo) {
+    const picker = form.querySelector('[data-chat-provider-model-picker]')
+    next.modelName = thread?.modelSelection?.model || picker?.getAttribute('aria-label')?.split(',')[0]
+  }
+  if (next.state !== 'idle') {
+    until = 0
+    idleSince = now
+  } else if (last !== 'idle' && !settings.demo) until = now + 1450
+  last = next.state
+  current = next
+  if (now < until) current.state = 'done'
+  updateTeam(current, now)
+  cue(current.state)
+  if (
+    !settings.idle &&
+    !settings.demo &&
+    current.state === 'idle' &&
+    !actors.size &&
+    now - lastTyping > 1200
+  ) {
+    anchor.removeAttribute('data-busy-t3-anchor')
+    pet.remove()
+    return
+  }
+  available = rect.width
+  let width = [...actors.values()].some((a) => a.child.profile) && !still() ? 52 : 44
+  let remaining = [...actors.values()].reduce((sum, a) => sum + (a.child.profile ? 24 : 12), 0)
+  for (const actor of actors.values()) {
+    const space = (available - 18) / (2 * settings.size) - width
+    remaining -= actor.child.profile ? 24 : 12
+    actor.width = actor.child.profile ? (!still() && space >= 52 + remaining ? 52 : 24) : 12
+    actor.x = space >= actor.width ? width : null
+    if (actor.x !== null) width += actor.width
+  }
+  width = Math.max(52, width)
+  if (pet.width !== width) pet.width = width
+  pet.style.width = width * 2 * settings.size + 'px'
+  pet.style.height = 48 * settings.size + 'px'
+  anchor.style.setProperty('--busy-space', 16 + 48 * settings.size + 'px')
+  if (pet.parentNode !== anchor) {
+    anchor.setAttribute('data-busy-t3-anchor', '')
+    anchor.append(pet)
+  }
+  pet.dataset.busyT3 = current.state
+  for (const [key, value] of Object.entries(current.profile))
+    if (pet.dataset[key] !== value) pet.dataset[key] = value
+  paintTeam(now)
+}
+document.addEventListener(
+  'pointermove',
+  (e) => {
+    pointer = Math.sign(e.clientX - pet.getBoundingClientRect().left - 22)
+  },
+  { passive: true },
+)
+document.addEventListener(
+  'input',
+  (e) => {
+    if (e.target.closest?.('[data-chat-composer-form]')) {
+      lastTyping = idleSince = performance.now()
+    }
+  },
+  true,
+)
+pet.onclick = (e) => {
+  e.stopPropagation()
+  const x = e.offsetX / (2 * settings.size)
+  const actor = [...actors.values()].find((a) => a.x != null && x >= a.x && x < a.x + a.width)
+  if (actor && openChild(actor.child)) return
+  showDetails(pet, () => current)
+}
+pet.onkeydown = (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    e.stopPropagation()
+    showDetails(pet, () => current)
+  }
+}
+
+const icons = new Map()
+function sidebar() {
+  if (document.hidden) return
+  const entries = [],
+    live = new Set()
+  const now = performance.now()
+  for (const row of document.querySelectorAll('[data-thread-item] [data-sidebar-row]')) {
+    const title = row.querySelector('span.text-start.text-sm')
+    if (!title) continue
+    if (!settings.sidebar && !settings.office) break
+    const selected = row.matches('[aria-current="page"]') && current && !settings.demo
+    let detail = backgroundSignals(row, title, threadFor(row, 'thread'))
+    if (selected && last !== 'idle') detail = current
+    else if (selected && current.children.length) detail = { ...current, state: 'agent' }
+    if (detail.state === 'idle') continue
+    entries.push({ row, detail })
+    const bounds = row.getBoundingClientRect()
+    if (
+      !settings.sidebar ||
+      !bounds.width ||
+      !bounds.height ||
+      bounds.bottom < 0 ||
+      bounds.top > innerHeight
+    )
+      continue
+    live.add(row)
+    let icon = icons.get(row)
+    if (!icon) {
+      icon = document.createElement('canvas')
+      icon.setAttribute('aria-hidden', 'true')
+      icon.width = 52
+      icon.height = 24
+      icon.style.cssText =
+        'pointer-events:none;flex:none;margin-left:auto;align-self:center;width:39px;height:18px;image-rendering:pixelated'
+      icons.set(row, icon)
+    }
+    const line = title.parentElement
+    if (line.lastElementChild !== icon) line.append(icon)
+    icon.dataset.busySidebar = detail.state
+    icon.dataset.provider = detail.profile.provider
+    const target = icon.getContext('2d')
+    target.clearRect(0, 0, 52, 24)
+    target.drawImage(sprite(detail, now), 0, 0)
+  }
+  for (const [row, icon] of icons)
+    if (!live.has(row)) {
+      icon.remove()
+      icons.delete(row)
+    }
+  syncOffice(entries)
+  drawOffice(still() ? 0 : now)
+}
+refresh()
+sidebar()
+setInterval(refresh, 180)
+setInterval(sidebar, 300)
+setInterval(() => {
+  if (!document.hidden && !still()) paintTeam(performance.now())
+}, 80)

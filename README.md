@@ -1,6 +1,6 @@
 # busy-t3
 
-A small pixel robot sits on the T3 Code composer. It reads visible English UI labels locally. It makes no network calls and stores no conversations. Inspired by [Busy Clawd](https://github.com/samyin999/busy-clawd), with independent code and artwork.
+Pixel companions follow T3 Code activity above the composer and in the Working sidebar. It makes no network calls and stores no conversations. Inspired by [Busy Clawd](https://github.com/samyin999/busy-clawd), with independent code and artwork.
 
 ## Use on the desktop machine
 
@@ -16,7 +16,7 @@ The Linux default source is ~/.t3/runtime/versions/<activeVersion>/client, selec
 
 ## Limits and recovery
 
-Activity is approximate. A hidden work row, localisation, background thread, or changed markup can prevent detection. The helper indicates visible agent activity, not a count. Stopping and finishing can both trigger the hop. Reduced motion freezes the frames.
+Activity is approximate. A hidden work row, localisation, background thread, or changed markup can prevent detection. Stopping and finishing can both trigger the hop. Reduced motion freezes the frames.
 
 The builder checks the entry script and composer marker before copying. It replaces index.html last and keeps old chunks for existing tabs. This is not a full rollback for overwritten assets. Check failures with `journalctl --user -u busy-t3.service`. Switch back to the built-in frontend from View if needed. Disable updates with `systemctl --user disable --now busy-t3.timer`. To reclaim old chunks, switch back first, move the generated frontend directory aside and rebuild.
 
@@ -43,3 +43,15 @@ Helpers follow the active thread’s running count, pending subagent tasks or se
 Active threads show a miniature companion at the right end of the title line. Idle threads leave no space reserved. The selected thread mirrors the composer while working. Background threads use the row's model selection, running subagent count and English status label for thinking, approval or questions. Detailed tool activity requires opening the thread. Custom layouts without a title and rename fields are skipped.
 
 The sidebar uses an internal React row property because the provider logo has no accessible name. A T3 update can break detection. Missing model information falls back to Mica. No theme changes or extra network requests are required.
+
+## Office and controls
+
+The Working shelf shows an office when the section is expanded and has active rows. Click an occupied desk to open its thread. Page through floors for more than three threads. Sidebar avatars and the office can be switched off independently.
+
+Click the companion or focus it and press Enter to inspect activity, model family, effort, elapsed time and available usage figures. A helper opens its thread where T3 exposes a destination. Otherwise use T3's Subagents panel. Open **Settings** from the companion or press **Cmd/Ctrl + Shift + comma** even when idle characters are hidden.
+
+Settings include size, speed, classic/pastel/neon skins, provider overrides, seasonal accessories, reduced motion and optional sound effects (off initially). Preferences stay in this frontend's local storage. Demo mode is temporary and cycles through fictional activity without executing tools. Stop it from the companion or keyboard shortcut to resume live feedback.
+
+The companion uses local thread projections and visible controls. Tool animations include tests and results, Git, pull requests, review, installation, debugging, deletion, image generation, compaction, limits, disconnection and errors. Children can show separate activities when reported. Recent completion events drive report, farewell and celebration animations. Idle companions walk, read, play, take breaks and fall asleep after 45 seconds. Typing wakes them up.
+
+Context cues use reported utilisation. Look for a spark below 25%, an occasional cup above 50%, sweat at 75% and paperwork at 90%. Missing metrics are omitted. USD cost is shown only when supplied. No conversations or progression data are saved.
