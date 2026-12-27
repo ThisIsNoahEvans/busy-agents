@@ -171,13 +171,13 @@ function refresh() {
   const form = document.querySelector('[data-chat-composer-form]')
   const anchor = form?.closest('[data-chat-composer-stack]') ?? form
   if (pet.parentElement && pet.parentElement !== anchor) {
-    pet.parentElement.removeAttribute('data-busy-t3-anchor')
+    pet.parentElement.removeAttribute('data-busy-agents-anchor')
     pet.parentElement.style.removeProperty('--busy-space')
     pet.remove()
   }
   const rect = anchor?.getBoundingClientRect()
   if (!rect || rect.width < 200 || rect.top < 0) {
-    anchor?.removeAttribute('data-busy-t3-anchor')
+    anchor?.removeAttribute('data-busy-agents-anchor')
     pet.remove()
     current = null
     actors.clear()
@@ -218,7 +218,7 @@ function refresh() {
     !actors.size &&
     now - lastTyping > 1200
   ) {
-    anchor.removeAttribute('data-busy-t3-anchor')
+    anchor.removeAttribute('data-busy-agents-anchor')
     pet.remove()
     return
   }
@@ -238,10 +238,10 @@ function refresh() {
   pet.style.height = 48 * settings.size + 'px'
   anchor.style.setProperty('--busy-space', 16 + 48 * settings.size + 'px')
   if (pet.parentNode !== anchor) {
-    anchor.setAttribute('data-busy-t3-anchor', '')
+    anchor.setAttribute('data-busy-agents-anchor', '')
     anchor.append(pet)
   }
-  pet.dataset.busyT3 = current.state
+  pet.dataset.busyAgents = current.state
   for (const [key, value] of Object.entries(current.profile))
     if (pet.dataset[key] !== value) pet.dataset[key] = value
   paintTeam(now)

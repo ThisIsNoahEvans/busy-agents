@@ -5,16 +5,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { discover } from './source.mjs'
-const out = mkdtempSync(join(tmpdir(), 'busy-t3-'))
+const out = mkdtempSync(join(tmpdir(), 'busy-agents-'))
 const build = src => execFileSync(process.execPath, ['build.mjs', src, out], {stdio:'pipe'})
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM})
 try {
   assert.throws(() => discover(null, out, 'darwin', out), /No T3 installation/)
   const source = discover()
   build(source)
+  for (const [file, notice] of [['BUSY-AGENTS-LICENSE', 'LICENSE'], ['T3-LICENSE', 'T3-LICENSE']]) {
+    assert.equal(readFileSync(join(out, file), 'utf8'), readFileSync(notice, 'utf8'))
+  }
   assert.equal(build(source).length, 0)
   const index = () => readFileSync(join(out, 'index.html'), 'utf8')
   const original = index()
+  assert.ok(original.includes('<!-- busy-agents:'))
+  assert.throws(() => execFileSync(process.execPath, ['build.mjs', out, out + '-nested'], {stdio:'pipe'}), /Unexpected frontend layout/)
   assert.throws(() => build(tmpdir()))
   assert.equal(index(), original)
   const page = await browser.newPage()
@@ -22,16 +27,16 @@ try {
   page.on('pageerror', error => errors.push(error))
   await page.setContent('<div data-timeline-row-kind="work">Last output line</div><main data-chat-composer-stack><section style="overflow:hidden;display:flow-root;position:relative;z-index:20;background:black;backdrop-filter:blur(8px)"><form data-chat-composer-form><button></button></form></section></main>')
   await page.addScriptTag({path:join(out, original.match(/src="\/(busy-\w+.js)"/)[1])})
-  const wait = state => page.waitForSelector('[data-busy-t3="'+state+'"]', {timeout:2500})
+  const wait = state => page.waitForSelector('[data-busy-agents="'+state+'"]', {timeout:2500})
   await wait('idle')
   const output = await page.locator('div').boundingBox()
-  const pet = await page.locator('[data-busy-t3]').boundingBox()
+  const pet = await page.locator('[data-busy-agents]').boundingBox()
   const composer = await page.locator('form').boundingBox()
   assert.ok(pet.y >= output.y + output.height + 16)
   const backdrop = await page.locator('section').boundingBox()
   assert.equal(backdrop.y, composer.y, 'Backdrop must start at the prompt border')
   assert.equal(pet.y + pet.height, composer.y)
-  assert.ok(await page.locator('[data-busy-t3]').evaluate(canvas => {
+  assert.ok(await page.locator('[data-busy-agents]').evaluate(canvas => {
     const { x, y } = canvas.getBoundingClientRect()
     canvas.style.pointerEvents = 'auto'
     const visible = document.elementFromPoint(x + 24, y + 24) === canvas
@@ -86,13 +91,13 @@ try {
   await wait('read')
   await timeline.evaluate(row => row.textContent = 'Reading clips/test.WAV')
   await wait('audio')
-  const dancer = page.locator('[data-busy-t3="audio"]')
+  const dancer = page.locator('[data-busy-agents="audio"]')
   const frame = () => dancer.evaluate(c => c.toDataURL())
   const firstFrame = await frame()
-  await page.waitForFunction(previous => document.querySelector('[data-busy-t3]').toDataURL() !== previous, firstFrame, {timeout:2000})
+  await page.waitForFunction(previous => document.querySelector('[data-busy-agents]').toDataURL() !== previous, firstFrame, {timeout:2000})
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.waitForFunction(() => {
-    const ctx = document.querySelector('[data-busy-t3]').getContext('2d')
+    const ctx = document.querySelector('[data-busy-agents]').getContext('2d')
     return [3, 33, 45].every(x => ctx.getImageData(x, 14, 1, 1).data[3] === 255)
   }, null, {timeout:2000})
   const frozen = await frame()
@@ -136,25 +141,25 @@ try {
   const first = page.locator('[data-sidebar-row]').first()
   const hidden = () => first.locator('[data-busy-sidebar]').waitFor({state:'detached',timeout:2000})
   await hidden()
-  const petCanvas = page.locator('[data-busy-t3]')
+  const petCanvas = page.locator('[data-busy-agents]')
   await first.evaluate(row => row.insertAdjacentHTML('beforeend', '<span role="img" aria-label="2 subagents running">2</span>'))
   await icon('codex', 'agent')
-  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 68)
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 68)
   await page.locator('form').evaluate(form => form.insertAdjacentHTML('beforeend', '<button aria-label="Stop generation"></button>'))
   await timeline.evaluate(row => {
     delete row.dataset.messageRole
     row.textContent = 'Editing'
   })
   await wait('edit')
-  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').getContext('2d').getImageData(57, 17, 1, 1).data[3] > 0, null, {timeout:2000})
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').getContext('2d').getImageData(57, 17, 1, 1).data[3] > 0, null, {timeout:2000})
   await first.locator('[role="img"]').evaluate(el => el.remove())
-  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 52)
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 52)
   await page.locator('form button').evaluate(el => el.remove())
   await hidden()
   await page.locator('form').evaluate(form => {
     form.__reactFiber$test = {memoizedProps:{activeThread:{pendingBackgroundTasks:[{kind:'subagent'}]}}}
   })
-  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 56)
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 56)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.locator('form').evaluate(form => {
     const projection = {thread:{id:'parent'}, subagents:[
@@ -169,7 +174,7 @@ try {
       return:{updateQueue:{memoCache:{data:[[{thread:{id:'other'},subagents:[]},projection]]}}}
     }
   })
-  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 92)
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 92)
   const colors = await petCanvas.evaluate(c => {
     const ctx = c.getContext('2d')
     return [44,68].map(x => {
@@ -184,11 +189,11 @@ try {
     agents[0].model = 'ollama'
     agents[1].status = 'completed'
   })
-  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 68)
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 68)
   assert.deepEqual(await petCanvas.evaluate(c => [...c.getContext('2d').getImageData(48, 10, 1, 1).data]), [197,148,255,255])
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.locator('form').evaluate(form => delete form.__reactFiber$test)
-  await page.waitForFunction(() => document.querySelector('[data-busy-t3]').width === 52)
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 52)
   await page.locator('[data-sidebar-row]').first().evaluate(row => {
     row.removeAttribute('aria-current')
     row.setAttribute('aria-label', 'Working notes, Working, Project')

@@ -3,12 +3,12 @@
   pet.width = 52
   pet.height = 24
   pet.setAttribute('role', 'button')
-  pet.setAttribute('aria-label', 'Busy T3 activity and settings')
+  pet.setAttribute('aria-label', 'Busy Agents activity and settings')
   pet.tabIndex = 0
   pet.style.cssText = 'position:absolute;top:16px;left:18px;z-index:1;pointer-events:auto;cursor:pointer;width:104px;height:48px;image-rendering:pixelated'
   // Reserve space outside the painted shell, inside T3’s measured composer stack.
   const spacing = document.createElement('style')
-  spacing.textContent = '[data-busy-t3-anchor] { padding-block-start: var(--busy-space,64px); position: relative; }'
+  spacing.textContent = '[data-busy-agents-anchor] { padding-block-start: var(--busy-space,64px); position: relative; }'
   document.head.append(spacing)
   const ink = '#25213e', mint = '#64e7c1', light = '#caffef', gold = '#ffbf55', pink = '#ff7998'
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
