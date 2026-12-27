@@ -287,11 +287,12 @@ function sidebar() {
     if (!title) continue
     if (!settings.sidebar && !settings.office) break
     const selected = row.matches('[aria-current="page"]') && current && !settings.demo
-    let detail = backgroundSignals(row, title, threadFor(row, 'thread'))
+    const thread = threadFor(row, 'thread')
+    let detail = backgroundSignals(row, title, thread)
     if (selected && last !== 'idle') detail = current
     else if (selected && current.children.length) detail = { ...current, state: 'agent' }
     if (detail.state === 'idle') continue
-    entries.push({ row, detail })
+    entries.push({ row, detail, title, thread })
     const bounds = row.getBoundingClientRect()
     if (
       !settings.sidebar ||
