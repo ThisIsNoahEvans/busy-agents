@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p "$HOME/.busy-t3" "$HOME/.config/systemd/user"
-cp build.mjs companion.js T3-LICENSE "$HOME/.busy-t3/"
+cp build.mjs source.mjs companion.js T3-LICENSE "$HOME/.busy-t3/"
 node "$HOME/.busy-t3/build.mjs"
 cat > "$HOME/.config/systemd/user/busy-t3.service" <<UNIT
 [Unit]
