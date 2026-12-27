@@ -4,6 +4,10 @@
   pet.height = 24
   pet.setAttribute('aria-hidden', 'true')
   pet.style.cssText = 'position:fixed;z-index:4;pointer-events:none;width:104px;height:48px;image-rendering:pixelated'
+  // Keep the canvas above the entire form, including queued messages and attachments.
+  const spacing = document.createElement('style')
+  spacing.textContent = '[data-chat-composer-form] { margin-block-start: 64px; }'
+  document.head.append(spacing)
   const ctx = pet.getContext('2d')
   const ink = '#25213e', mint = '#64e7c1', light = '#caffef', gold = '#ffbf55', pink = '#ff7998'
   function box(x, y, w, h, color = ink) {
@@ -85,7 +89,7 @@
   function refresh() {
     if (document.hidden) return
     const form = document.querySelector('[data-chat-composer-form]')
-    const rect = (form?.querySelector('[data-slot="composer-host"]') || form)?.getBoundingClientRect()
+    const rect = form?.getBoundingClientRect()
     if (!rect || rect.width < 200 || rect.top < 48) {
       pet.remove()
       last = 'idle'

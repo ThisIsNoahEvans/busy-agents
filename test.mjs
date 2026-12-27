@@ -20,10 +20,15 @@ try {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error))
-  await page.setContent('<div data-timeline-row-kind="work"></div><form style="margin-top:100px" data-chat-composer-form><button></button></form>')
+  await page.setContent('<div data-timeline-row-kind="work">Last output line</div><form data-chat-composer-form><button></button></form>')
   await page.addScriptTag({path:join(out, original.match(/src="\/(busy-\w+.js)"/)[1])})
   const wait = state => page.waitForSelector('[data-busy-t3="'+state+'"]', {timeout:2500})
   await wait('idle')
+  const output = await page.locator('div').boundingBox()
+  const pet = await page.locator('[data-busy-t3]').boundingBox()
+  const composer = await page.locator('form').boundingBox()
+  assert.ok(pet.y >= output.y + output.height + 16)
+  assert.equal(pet.y + pet.height, composer.y)
   await page.locator('button').evaluate(b => b.ariaLabel = 'Stop generation')
   await wait('thinking')
   for (const [label, state] of Object.entries({Editing:'edit',Reading:'read',Running:'command',Web:'web',Subagent:'agent'})) {
