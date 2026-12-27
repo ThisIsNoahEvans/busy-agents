@@ -11,7 +11,7 @@ function projectDesk(row, title, thread) {
   const id = thread?.projectId ?? project?.id
   const env = thread?.environmentId ?? project?.environmentId
   const name = props?.projectDisplayName || project?.title || 'Unassigned'
-  const key = id == null ? row : JSON.stringify([env, id])
+  const key = id == null ? row.closest('[data-thread-item]')?.dataset.threadItem || row : JSON.stringify([env, id])
   const badge = project?.projectIcon
   const image = row.querySelector('img.object-contain[alt=""]')
   const svg = badge?.kind === 'lucide' && row.querySelector('span.size-4[aria-hidden] > svg')
@@ -157,12 +157,16 @@ function updateCard() {
     agent: 'Delegating',
     test: 'Testing',
   }
-  members.forEach(({ row, detail, title, thread }, index) => {
-    let action = list.children[index]
+  const remaining = new Map(Array.from(list.children, action => [action.threadKey, action]))
+  members.forEach(({ row, detail, title, thread }) => {
+    const threadKey = thread?.id ?? row
+    let action = remaining.get(threadKey)
+    remaining.delete(threadKey)
     if (!action) {
       action = document.createElement('button')
       action.innerHTML =
         '<canvas width="52" height="24" aria-hidden="true"></canvas><div><span></span><small><b></b> · <span></span></small></div>'
+      action.threadKey = threadKey
       list.append(action)
     }
     action.onclick = () => {
@@ -189,7 +193,7 @@ function updateCard() {
     ctx.clearRect(0, 0, 52, 24)
     ctx.drawImage(sprite(detail, performance.now()), 0, 0)
   })
-  while (list.children.length > members.length) list.lastChild.remove()
+  for (const action of remaining.values()) action.remove()
   const rect = button.getBoundingClientRect()
   const edge = office.getBoundingClientRect()
   const x =
@@ -266,7 +270,7 @@ arrows.forEach(
 function seat() {
   const pages = Math.ceil(projects.length / pageSize)
   floorIndex = Math.min(floorIndex, pages - 1)
-  const total = projects.reduce((sum, p) => sum + p.members.length, 0)
+  const total = projects.reduce((sum, p) => sum + (p?.members.length ?? 0), 0)
   const label = total + ' active' + (pages > 1 ? ' · Floor ' + (floorIndex + 1) + ' / ' + pages : '')
   const count = interior.querySelector('span')
   if (count.textContent !== label) count.textContent = label
@@ -275,20 +279,26 @@ function seat() {
     const p = deskAt(i)
     button.project = p
     const name = p ? p.name + ' · ' + p.members.length + ' active' : 'Empty desk'
-    const signature = JSON.stringify([name, p?.icon, p?.image, p?.svg?.outerHTML])
-    if (signature === button.signature) return
-    button.signature = signature
-    button.disabled = !p
-    button.setAttribute('aria-label', name)
-    button.replaceChildren()
+    const signature = JSON.stringify([p?.name, p?.icon, p?.image, p?.svg?.outerHTML])
+    if (button.getAttribute('aria-label') !== name) button.setAttribute('aria-label', name)
+    if (signature !== button.signature) {
+      button.signature = signature
+      button.disabled = !p
+      button.replaceChildren()
+      if (p) {
+        const title = document.createElement('b')
+        title.textContent = p.name
+        button.append(badgeFor(p), title)
+      }
+    }
     if (!p) return
-    const title = document.createElement('b')
-    title.textContent = p.name
-    button.append(badgeFor(p), title)
-    if (p.members.length > 1) {
-      const number = document.createElement('em')
-      number.textContent = '×' + p.members.length
-      button.append(number)
+    const number = button.querySelector('em')
+    if (p.members.length < 2) number?.remove()
+    else {
+      const counter = number || document.createElement('em')
+      const text = '×' + p.members.length
+      if (counter.textContent !== text) counter.textContent = text
+      if (!number) button.append(counter)
     }
   })
   updateCard()
@@ -304,17 +314,37 @@ function syncOffice(entries) {
       groups.get(p.key).members.push({ ...entry, title: p.title })
     }
   }
-  // Keep desks stable when T3 reorders threads by most recent activity.
-  for (const previous of projects) {
+  // Keep the visible floor when a trailing floor disappears. Only displaced
+  // projects and new arrivals need a vacancy, even if T3 reordered every row.
+  const capacity = Math.ceil(groups.size / pageSize) * pageSize
+  if (capacity && floorIndex * pageSize >= capacity) {
+    const visible = projects.slice(floorIndex * pageSize, (floorIndex + 1) * pageSize)
+    visible.forEach((project, i) => {
+      if (project && groups.has(project.key)) projects[capacity - pageSize + i] = project
+    })
+    floorIndex = capacity / pageSize - 1
+  }
+  const slots = Array(capacity).fill(null)
+  for (const [index, previous] of projects.entries()) {
+    if (!previous) continue
     const group = groups.get(previous.key)
-    if (!group || !activeDesk || activeDesk.key !== group.key) continue
+    if (!group) continue
     const order = new Map(previous.members.map((entry, i) => [entry.thread?.id ?? entry.row, i]))
     const rank = (entry) => order.get(entry.thread?.id ?? entry.row) ?? Infinity
     group.members.sort((a, b) => rank(a) - rank(b))
+    group.nextRotation = previous.nextRotation
+    group.lead = previous.lead
+    if (index < capacity) {
+      slots[index] = group
+      groups.delete(previous.key)
+    }
   }
-  const retained = projects.map((p) => groups.get(p.key)).filter(Boolean)
-  for (const p of retained) groups.delete(p.key)
-  projects = retained.concat([...groups.values()])
+  let vacancy = 0
+  for (const group of groups.values()) {
+    while (slots[vacancy]) vacancy++
+    slots[vacancy++] = group
+  }
+  projects = slots
   if (!projects.length) {
     floorIndex = 0
     closeDesk()
@@ -366,7 +396,17 @@ function drawOffice(time) {
     r(x, y + 31, 52, 2, '#895763')
     if (group) {
       const members = group.members
-      const offset = Math.floor(time / 3000) % members.length
+      // A membership change must not reset the rotation of unrelated desks.
+      const identity = (entry) => entry.thread?.id ?? entry.row
+      let offset = Math.max(0, members.findIndex(entry => identity(entry) === group.lead))
+      if (members.length > 2 && time) {
+        group.nextRotation ??= time + 3000 + i * 330
+        if (time >= group.nextRotation) {
+          offset = (offset + 1) % members.length
+          group.nextRotation = time + 3000
+        }
+      }
+      group.lead = identity(members[offset])
       if (members.length === 1) floor.drawImage(sprite(members[0].detail, time), x + 4, y + 4)
       else {
         for (let j = 0; j < 2; j++)
