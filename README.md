@@ -87,13 +87,6 @@ On Linux, put your usual T3 launch command and arguments after `sh ~/.busy-agent
 </details>
 
 <details>
-<summary>Upgrade from an older installer or Busy T3</summary>
-
-Run `sh install.sh` from the updated repository. After a successful build it disables the old launchd jobs on macOS or systemd timers on Linux for both Busy Agents and Busy T3. If you used Busy T3, select `~/.busy-agents/frontend` under **View → Use Custom Frontend…**. Busy Agents reads your old preferences automatically when available.
-
-</details>
-
-<details>
 <summary>Uninstall Busy Agents</summary>
 
 Save your drafts and select the built-in frontend under **View**. You can then remove `~/.busy-agents`.
