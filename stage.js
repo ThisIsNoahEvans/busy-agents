@@ -68,17 +68,30 @@ function demo(now) {
   }
 }
 
-function updateTeam(detail, now) {
+const instruments = ['bandGuitar', 'bandDrums', 'bandKeys']
+function bandParts(members) {
+  const musicians = members.filter(person => person.state === 'audio')
+  return new Map(musicians.length < 2 ? [] :
+    musicians.map((person, i) => [person, instruments[i % instruments.length]]))
+}
+
+// Only decorate the drawing. Inspectors keep the underlying tool activity.
+function canJoin(person) {
+  return !['approval','question','offline','error','fail','ciFail','limit','conflict'].includes(person.state)
+}
+let briefingUntil = 0, mergeUntil = 0, parts = new Map()
+function updateTeam(detail, now, entering) {
   const live = new Set()
   for (const child of detail.children.slice(0, 8)) {
     live.add(child.id)
     const prev = actors.get(child.id)
+    if ((!prev || prev.left) && !entering && !still() && !settings.demo) briefingUntil = now + 1050
     actors.set(child.id, { child, joined: prev?.left ? now : (prev?.joined ?? now) })
   }
   for (const [id, actor] of actors) {
     if (live.has(id)) continue
     const result = detail.completedChildren?.find((c) => c.id === id)
-    if ((!result && !settings.demo) || still()) {
+    if ((!result && (!settings.demo || demoChoice)) || still()) {
       actors.delete(id)
       continue
     }
@@ -86,6 +99,10 @@ function updateTeam(detail, now) {
     actor.outcome = result?.state ?? (id === 'demo2' ? 'fail' : 'pass')
     if (now - actor.left >= 1850) actors.delete(id)
   }
+  const members = [detail, ...detail.children.slice(0, 8)]
+  parts = bandParts(members)
+  if (settings.demo) mergeUntil = 0
+  if (members.some(person => person.state === 'merged')) mergeUntil = now + 1800
 }
 
 function paintTeam(now) {
@@ -104,8 +121,15 @@ function paintTeam(now) {
   pet.style.left = 18 + (walking ? Math.round(distance * Math.sin(step * Math.PI) ** 2) : 0) + 'px'
   display.clearRect(0, 0, pet.width, 24)
   const celebrating = [...actors.values()].some((a) => a.left && a.outcome === 'pass' && now - a.left > 650)
-  const state =
-    celebrating && !['approval', 'question', 'error'].includes(current.state) ? 'done' : current.state
+  const merging = now < mergeUntil
+  const briefing = !frozen && now < briefingUntil && current.children.length
+  let state = parts.get(current) ?? current.state
+  if (canJoin(current)) {
+    if (merging) state = 'merged'
+    else if (briefing) state = 'briefing'
+    else if (celebrating && !parts.has(current)) state = 'done'
+    else if (current.waiting && current.state === 'thinking') state = 'waiting'
+  }
   display.drawImage(
     sprite({ ...current, state, mouseX: pointer, typing: now - lastTyping < 1200, idleMs: elapsed }, now),
     0,
@@ -115,16 +139,18 @@ function paintTeam(now) {
     if (actor.x == null) continue
     const { child, x, left, joined, width } = actor
     const age = now - (left || joined)
-    const travel = frozen ? 0 : left ? Math.max(0, (age - 1200) / 600) : Math.max(0, 1 - age / 550)
+    const travel = frozen ? 0 : left ? Math.max(0, (age - 1200) / 600) : Math.max(0, 1 - age / 750)
     const offset = Math.round(travel * width)
     display.save()
     display.beginPath()
     display.rect(x, 0, width, 24)
     display.clip()
-    display.translate(x + offset, travel && !frozen ? -Math.round(Math.abs(Math.sin(age / 80)) * 2) : 0)
+    display.translate(x + (left ? offset : -offset), travel && !frozen ? -Math.round(Math.abs(Math.sin(age / 80)) * 2) : 0)
     if (child.profile) {
-      const pose = left ? actor.outcome : child.state
-      display.drawImage(sprite({ ...child, state: pose }, now), 0, 0, width, 24, 0, 0, width, 24)
+      const pose = left ? actor.outcome : merging && canJoin(child) ? 'merged' : parts.get(child) ?? child.state
+      const tile = sprite({ ...child, state: pose }, now)
+      if (width < 52 && parts.has(child)) display.drawImage(tile, 0, 24 - width / 2, width, width / 2)
+      else display.drawImage(tile, 0, 0, width, 24, 0, 0, width, 24)
     } else {
       display.fillStyle = pink
       display.fillRect(1, 15, 9, 8)
@@ -141,7 +167,7 @@ function paintTeam(now) {
       const px = Math.round(16 + (x - 8) * progress),
         py = 6 - Math.round(5 * Math.sin(progress * Math.PI))
       display.fillStyle = light
-      display.fillRect(px, py, 7, left ? 5 : 1)
+      display.fillRect(px, py, 7, 5)
       display.fillRect(px + 2, py + 1, 4, 2)
       display.fillStyle = left ? ink : mint
       display.fillRect(px + 1, py + 3, left ? 5 : 2, 1)
@@ -170,9 +196,11 @@ function refresh() {
   const selected = document.querySelector('[data-thread-item] [data-sidebar-row][aria-current="page"]')
   const thread = threadFor(form, 'activeThread')
   if (!settings.demo) demoStart = undefined
-  const key = location.href + '|' + thread?.id + '|' + settings.demo
-  if (key !== route) {
+  const key = location.href + '|' + thread?.id + '|' + (settings.demo ? demoChoice || 'cycle' : 'live')
+  const entering = key !== route
+  if (entering) {
     actors.clear()
+    briefingUntil = mergeUntil = 0
     until = 0
     last = 'idle'
     idleSince = now
@@ -192,7 +220,7 @@ function refresh() {
   last = next.state
   current = next
   if (now < until) current.state = 'done'
-  updateTeam(current, now)
+  updateTeam(current, now, entering)
   cue(current.state)
   if (
     !settings.idle &&
