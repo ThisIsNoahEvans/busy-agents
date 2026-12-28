@@ -70,6 +70,7 @@
     [/\b(browser|playwright|puppeteer|selenium|cua repl|preview (?:act|close|dialog|evaluate|list|navigate|open|recording|resize|set appearance|snapshot|status|wait for))\b/i, 'browser'],
     [/\b(imagegen|image gen|generate image|generating (?:an )?image|image generation)\b/i, 'image'],
     [/\b(compact|compacting|compaction)\b/i, 'compact'],
+    [/\b(thread wait|wait agent|waiting (?:on|for) (?:an? |the )?(?:agent|helper|subagent))\b/i, 'waiting'],
     [/\b(subagents?|delegating|delegated|spawn agent|delegate task)\b/i, 'agent'],
     [/\b(browsing|web search|websearch|webfetch|web fetch|web run|fetching|research(?:ing)?|literature search)\b/i, 'web'],
     [/\b(speech|tts|speak|speaking|espeak|say|voice[ -]?over|narration)\b/i, 'speech'],
@@ -106,7 +107,9 @@
     if (/\b(merge conflicts?|conflicted files?|resolving conflicts?|git mergetool|diff-filter=U)\b/i.test(label)) return 'conflict'
     if (!failed && (item.status === 'retrying' || /\b(retry|retrying|retries|rerun|rerunning|re-run|trying again)\b/i.test(label))) return 'retry'
     if (/\b(ci|github actions|gh run|gh pr checks|watch pull request|(?:pipeline|checks?) (?:running|failed|pending)|failed checks?)\b/i.test(label.replace(/(?:\bnpm |--)ci\b/gi, ''))) {
-      return failed || /\b(fail(?:ed|ing|ure)?|broken|red)\b/i.test(label) ? 'ciFail' : 'ci'
+      if (item.exitCode === 8 && /\bgh pr checks\b/i.test(label)) return 'ci'
+      const checks = item.result?.structuredContent?.checks ?? item.output?.structuredContent?.checks
+      return checks?.failed?.length || failed || /\b(fail(?:ed|ing|ure)?|broken|red)\b/i.test(label) ? 'ciFail' : 'ci'
     }
     if (/\b(test|tests|testing|pytest|vitest|jest|xctest|playwright test|unittest|rspec|ctest|testng)\b/i.test(label)) {
       if (failed || /\btests? failed\b/i.test(label)) return 'fail'
@@ -166,7 +169,8 @@
         const path = input?.path ?? input?.file_path ?? input?.filePath ?? input?.filename ?? input
         const command = /(?:^|[\s_])(?:bash|shell|exec_command|run_command)$/i.test(name) ? input?.cmd ?? input?.command : ''
         const speech = /sound.*(?:extend|generate).audio/i.test(name) && (input?.voice_id || input?.voiceId)
-        const state = classifyTool([item.server, name, item.title, command, speech ? 'speech' : ''].join(' '), item, fileState(path))
+        const capture = /preview_snapshot$/i.test(name) && (input?.save || input?.includeImage)
+        const state = classifyTool([item.server, name, item.title, command, speech ? 'speech' : '', capture ? 'screenshot' : ''].join(' '), item, fileState(path))
         return outcome(state, item, command)
       }
       case 'file_change': {
@@ -192,15 +196,22 @@
     const items = projection?.turnItems?.length ? projection.turnItems : projection?.visibleTurnItems
     if (!Array.isArray(items)) return
     const runId = thread?.activeRunId ?? thread?.latestRunId
+    let fallback
     for (let i = items.length - 1; i >= Math.max(0, items.length - 12); i--) {
       const item = items[i]?.item ?? items[i]
       if (!item || (runId && item.runId && runId !== item.runId)) continue
-      if (item.type === 'user_message') return
-      if (item.completedAt && Date.now() - timestamp(item.completedAt) > recentActivityMs) return idle ? undefined : 'thinking'
+      if (item.type === 'user_message') break
+      if (item.completedAt && Date.now() - timestamp(item.completedAt) > recentActivityMs)
+        return fallback ?? (idle ? undefined : 'thinking')
       const state = itemState(item)
-      if (idle && state && state !== 'deployed' && state !== 'merged') return
-      if (state) return state
+      // A reply can start in the same update as the tool's result. Preserve
+      // that brief success pose, without replaying older tools over a reply.
+      if (state === 'deployed' || state === 'merged') return state
+      if (state === 'thinking' || state === 'reply') {
+        if (!idle) fallback ??= state
+      } else if (state) return fallback ?? (idle ? undefined : state)
     }
+    return fallback
   }
 
   function shellState(thread, fallback) {
@@ -310,7 +321,7 @@
     if (state === 'thinking' || state === 'idle') state = projectedState(thread, thread, state === 'idle') ?? state
     if (state === 'idle' && count) state = 'agent'
     return { state, profile:rowProfile(thread), ...usageFor(thread),
-      children: count ? childSignals(thread, thread, count).children : [] }
+      children: count || thread?.subagents?.length ? childSignals(thread, thread, count).children : [] }
   }
 
   function openChild(child) {

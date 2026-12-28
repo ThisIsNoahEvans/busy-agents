@@ -38,6 +38,7 @@ for (const [state, names] of Object.entries({
   ci: ['mcp__t3_code__ci_logs', 'watch_pull_request'],
   retry: ['mcp__t3_code__ci_rerun'],
   agent: ['mcp__t3_code__delegate_task'],
+  waiting: ['mcp__t3_code__t3_thread_wait', 'wait_agent'],
   review: ['mcp__t3_code__pull_request_review'],
   pr: ['mcp__t3_code__pull_request_create'],
   image: ['image_gen__imagegen'],
@@ -81,6 +82,9 @@ for (const [state, inputs] of Object.entries({
 expect(command('npm test', {exitCode:1}), 'fail')
 expect(command('npm test', {exitCode:0}), 'pass')
 expect(command('gh pr checks', {exitCode:1}), 'ciFail')
+expect(command('gh pr checks', {exitCode:8}), 'ci')
+expect(tool('watch_pull_request', {output:{structuredContent:{checks:{failed:['build']}}}}), 'ciFail')
+expect(tool('preview_snapshot', {input:{includeImage:true}}), 'screenshot')
 expect(tool('ci_logs', {outputIndicatesFailure:true}), 'ciFail')
 expect(command('firebase deploy', {status:'failed'}), 'error')
 expect(command('afplay mix.wav', {exitCode:1}), 'error')
@@ -172,6 +176,10 @@ expect({...merge, result:{isError:true, structuredContent:{state:'merged'}}}, 'm
 expect({...published, output:{structuredContent:{status:'publishing'}}}, 'deploy')
 expect({...published, output:'Deployment succeeded'}, 'deploy')
 assert.equal(selected({turnItems:[deploy, {type:'user_message'}]}).state, 'thinking')
+assert.equal(selected({turnItems:[merge, {type:'reasoning'}]}).state, 'merged')
+assert.equal(selected({turnItems:[deploy, {type:'assistant_message', streaming:true}]}).state, 'deployed')
+assert.equal(selected({turnItems:[merge, command('cat foo.pdf'), {type:'reasoning'}]}).state, 'thinking')
+assert.equal(selected({turnItems:[deploy, command('npm test', {exitCode:1})]}).state, 'fail')
 assert.equal(selected({activeRunId:'new', turnItems:[{...merge,runId:'old'}]}).state, 'thinking')
 assert.equal(signals(idleForm, anchor, {turnItems:[command('firebase deploy')]}).state, 'idle')
 const sidebar = {...row, __reactFiber$test:{memoizedProps:{thread:{id:'t', environmentId:'local', turnItems:[merge]}}}}
