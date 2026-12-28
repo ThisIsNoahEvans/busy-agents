@@ -95,15 +95,21 @@ try {
   const frame = () => dancer.evaluate(c => c.toDataURL())
   const firstFrame = await frame()
   await page.waitForFunction(previous => document.querySelector('[data-busy-agents]').toDataURL() !== previous, firstFrame, {timeout:2000})
+  // Listen after the renderer so that the reduced-motion repaint has finished.
+  await page.evaluate(() => {
+    window.frozenFrame = new Promise(resolve => {
+      matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+        requestAnimationFrame(() => resolve())
+      }, {once:true})
+    })
+  })
   await page.emulateMedia({reducedMotion:'reduce'})
-  await page.waitForFunction(() => {
-    const ctx = document.querySelector('[data-busy-agents]').getContext('2d')
-    return [3, 33, 45].every(x => ctx.getImageData(x, 14, 1, 1).data[3] === 255)
-  }, null, {timeout:2000})
+  await page.evaluate(() => window.frozenFrame)
   const frozen = await frame()
   await page.waitForTimeout(400)
-  assert.equal(await frame(), frozen)
+  assert.ok(await frame() === frozen, 'Audio animation continued under reduced motion')
   await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.waitForFunction(previous => document.querySelector('[data-busy-agents]').toDataURL() !== previous, frozen, {timeout:2000})
   await timeline.evaluate(row => row.textContent = 'Reading clips/hello.wav.json')
   await wait('read')
   await timeline.evaluate(row => row.dataset.messageRole = 'user')

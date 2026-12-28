@@ -330,6 +330,11 @@ function sidebar() {
   syncOffice(entries)
   drawOffice(still() ? 0 : now)
 }
+// Repaint the frozen pose immediately, before the animation timer is skipped.
+motion.addEventListener('change', () => {
+  refresh()
+  sidebar()
+})
 refresh()
 sidebar()
 setInterval(refresh, 180)
