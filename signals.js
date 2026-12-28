@@ -111,12 +111,18 @@
       const checks = item.result?.structuredContent?.checks ?? item.output?.structuredContent?.checks
       return checks?.failed?.length || failed || /\b(fail(?:ed|ing|ure)?|broken|red)\b/i.test(label) ? 'ciFail' : 'ci'
     }
+    if (!failed && typeof value === 'string') {
+      const specific = commandAction(value)
+      if (specific) return specific
+    }
     if (/\b(test|tests|testing|pytest|vitest|jest|xctest|playwright test|unittest|rspec|ctest|testng)\b/i.test(label)) {
       if (failed || /\btests? failed\b/i.test(label)) return 'fail'
       if (item.exitCode === 0 || item.status === 'completed' || /\btests? passed\b/i.test(label)) return 'pass'
       return 'test'
     }
     if (failed) return 'error'
+    const action = namedAction(String(value ?? '').trim())
+    if (action) return action
     for (const [pattern, state] of activityPatterns) if (pattern.test(label)) return state
     if (file) return file
     if (/\b(video|ffmpeg|ffprobe|handbrakecli|transcod(?:e|ing))\b/i.test(label)) return 'video'
@@ -154,41 +160,66 @@
     return state
   }
 
+  function commandState(command, item, state) {
+    if (['error','ciFail','fail','retry','conflict'].includes(state)) return state
+    const start = timestamp(item.startedAt)
+    if (!item.completedAt && item.exitCode == null && item.status !== 'completed') {
+      if (item.input?.run_in_background || item.input?.background || item.input?.WaitMsBeforeAsync === 0) return 'background'
+      if (start && Date.now() - start > 30000) return 'slow'
+    }
+    return outcome(state, item, command)
+  }
+
   function itemState(item) {
     if (!item) return
-    switch (item.type) {
+    const error = actionKey(item.errorCode ?? item.error?.code ?? item.status)
+    if (['permission_denied','eacces','eperm','denied'].includes(error)) return 'denied'
+    if (['tool_not_found','tool_unavailable','enoent'].includes(error) || item.exitCode === 127) return 'unavailable'
+    if (['timeout','timed_out','etimedout'].includes(error) || item.exitCode === 124) return 'timeout'
+    if (error === 'interrupted') return 'interrupted'
+    switch (actionKey(item.type)) {
       case 'command_execution': {
         const input = item.input
         const command = input?.cmd ?? input?.command ?? item.command ?? (typeof input === 'string' && input)
-        return outcome(classifyTool(command || item.description, item) ?? 'command', item, command)
+        const state = classifyTool(command || item.description, item) ?? 'command'
+        return commandState(command, item, state)
       }
       case 'mcp_tool_call':
       case 'dynamic_tool': {
         const input = item.input ?? item.arguments
         const name = String(item.toolName ?? item.tool ?? '').replaceAll('.', ' ')
         const path = input?.path ?? input?.file_path ?? input?.filePath ?? input?.filename ?? input
-        const command = /(?:^|[\s_])(?:bash|shell|exec_command|run_command)$/i.test(name) ? input?.cmd ?? input?.command : ''
+        const command = /(?:^|[\s_])(?:bash|shell|exec_command|run_command|run_shell_command|powershell)$/i.test(name)
+          ? input?.cmd ?? input?.command ?? input?.CommandLine ?? (typeof input === 'string' && input) : ''
         const speech = /sound.*(?:extend|generate).audio/i.test(name) && (input?.voice_id || input?.voiceId)
         const capture = /preview_snapshot$/i.test(name) && (input?.save || input?.includeImage)
-        const state = classifyTool([item.server, name, item.title, command, speech ? 'speech' : '', capture ? 'screenshot' : ''].join(' '), item, fileState(path))
-        return outcome(state, item, command)
+        const label = [item.server, name, item.title, speech ? 'speech' : '', capture ? 'screenshot' : ''].join(' ')
+        const state = classifyTool(command || label, item, fileState(path))
+        if (command) return commandState(command, item, state ?? 'command')
+        if (['error','fail','ciFail','retry','limit','offline'].includes(state)) return state
+        if (/read|view_file/i.test(name) && (item.bytesRead >= 1000000 || item.lineCount >= 2000)) return 'hugeFile'
+        return namedAction(name, input, item.server) ?? outcome(state, item, command)
       }
       case 'file_change': {
         if (item.operation === 'delete') return 'delete'
-        let state = fileState(item.fileName)
+        if (item.operation === 'rename') return 'rename'
+        if (item.operation === 'move') return 'move'
+        let state = pathAction(item.fileName, true) ?? fileState(item.fileName)
         for (const change of item.changes ?? []) {
           if (state) break
-          state = fileState(change.path)
+          state = pathAction(change.path, true) ?? fileState(change.path)
+          if (!state && change.kind?.type === 'add') state = 'create'
         }
-        return state ?? 'edit'
+        return state ?? (item.operation === 'create' ? 'create' : 'edit')
       }
-      case 'file_search': return fileState(item.pattern) ?? 'read'
+      case 'file_search': return fileState(item.pattern) ?? 'search'
       case 'web_search': return 'web'
-      case 'subagent': return 'agent'
+      case 'subagent': return namedAction(item.action) ?? 'agent'
       case 'compaction':
       case 'context_compaction': return 'compact'
       case 'assistant_message': return item.streaming ? 'reply' : undefined
       case 'reasoning': return 'thinking'
+      default: return nativeItem(item)
     }
   }
 
@@ -222,6 +253,12 @@
     const status = thread?.activityRunStatus ?? thread?.status
     if (thread?.blockedOnThreadWait || status === 'waiting') return 'waiting'
     if (status === 'offline' || status === 'reconnecting') return 'offline'
+    const ended = timestamp(thread?.latestRunCompletedAt)
+    if (ended && Date.now() - ended < 2000) {
+      if (['interrupted','cancelled'].includes(status)) return 'interrupted'
+      const began = timestamp(thread.latestRunStartedAt)
+      if (status === 'completed' && began && ended - began >= 15 * 60000) return 'longDone'
+    }
     if (status === 'failed') {
       if (thread.lastErrorClass === 'usage_limit' && timestamp(thread.usageLimitResetAt) > Date.now()) return 'limit'
       if (Date.now() - timestamp(thread.latestRunCompletedAt) < 4000)
@@ -288,10 +325,10 @@
     const team = childSignals(projection, thread, count)
     let state = shellState(thread, activity(form, anchor))
     if (same && sidebarThread && sidebarThread !== thread) state = shellState(sidebarThread, state)
-    if (!['question','approval','error','offline','limit','waiting'].includes(state)) {
+    const source = same && !projection?.turnItems?.length && !projection?.visibleTurnItems?.length ? sidebarThread : projection
+    if (!['question','approval','error','offline','limit','waiting','interrupted','longDone'].includes(state)) {
       if (navigator.onLine === false) state = state === 'idle' ? 'idle' : 'offline'
       else {
-        const source = same && !projection?.turnItems?.length && !projection?.visibleTurnItems?.length ? sidebarThread : projection
         const projected = projectedState(source, thread, state === 'idle')
         if (projected) state = projected
         else if (state !== 'reply' && state !== 'idle') {
@@ -306,8 +343,9 @@
         }
       }
     }
-    return { state, ...team, waiting: state === 'waiting' || (state === 'thinking' && team.children.length > 0),
-      ...usageFor(projection?.thread, thread, same && sidebarThread, projection?.runs?.at(-1), provider) }
+    const usage = usageFor(projection?.thread, thread, same && sidebarThread, projection?.runs?.at(-1), provider)
+    return { ...workDetail(state, source, thread, usage), ...team, waiting: state === 'waiting' || (state === 'thinking' && team.children.length > 0),
+      ...usage }
   }
 
   function backgroundSignals(row, title, thread) {
@@ -320,7 +358,8 @@
     const count = runningCount(thread, row)
     if (state === 'thinking' || state === 'idle') state = projectedState(thread, thread, state === 'idle') ?? state
     if (state === 'idle' && count) state = 'agent'
-    return { state, profile:rowProfile(thread), ...usageFor(thread),
+    const usage = usageFor(thread)
+    return { ...workDetail(state, thread, thread, usage), profile:rowProfile(thread), ...usage,
       children: count || thread?.subagents?.length ? childSignals(thread, thread, count).children : [] }
   }
 

@@ -6,7 +6,9 @@ Give your coding agents a little pixel office. Hover over a project’s desk to 
 
 ![The pixel office with 11 active threads. Hovering over the Arcade desk shows agents mixing music, testing the boss fight and building the game.](docs/images/office.png)
 
-## Install
+Using **Codex, Claude Code, Antigravity or Gemini CLI** outside T3? The [standalone viewer](docs/native.md) uses the same animations and classifier. Run `node native.mjs serve` and follow the guide to connect the clients you want.
+
+## Install for T3 Code
 
 You’ll need **T3 Code for desktop**, **Git** and **Node.js 22.12 or later** with npm.
 
@@ -34,6 +36,10 @@ sh install.sh
 | Prompt | Click the main companion for activity, model and usage details when available. Click a linked helper to open its thread. |
 | Sidebar | Expand **Working** to see the office. Hover over a desk and choose a thread. |
 | Settings | Change avatars, speed or sounds. Enable **Reduce motion** or hide the office. |
+
+Each floor has nine desks. A shared desk shows one thread at a time and rotates every five seconds. Hover or focus it to see everyone at once. The shelf holds books during research, a blueprint during planning, paperwork during edits or a delivery from a helper.
+
+The demo includes 124 additional actions, from tracing code references to handing off a task. Live coverage depends on the events your client exposes. In T3, Busy can also react to patterns in the last 12 events of the same run, such as four quick edits or a failing test command passing again. The standalone viewer shows individual hook events.
 
 Busy Agents reads activity locally, adds no telemetry and saves only display preferences. Animations are estimates based on what T3 Code reports.
 
@@ -101,7 +107,7 @@ With T3 Code installed, run the activity tests and the Chromium-based build and 
 npm ci --ignore-scripts
 npx playwright-core install chromium
 sh install.test.sh
-node --test signals.test.mjs
+node --test signals.test.mjs native.test.mjs
 node test.mjs
 ```
 
