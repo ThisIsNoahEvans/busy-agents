@@ -9,6 +9,11 @@
   const idleSequence = ['look', 'stretch', 'coffee', 'habit', 'book', 'walk', 'game', 'habit', 'look']
   const season = Math.floor((new Date().getMonth() + 1) % 12 / 3)
 
+  // Local wall time and reported run age stay independent of animation speed.
+  function nightShift(hour) {
+    return hour >= 22 ? 1 : hour < 6 ? 2 + Math.floor(hour / 3) : 0
+  }
+
   function scene(ctx, state, time, profile, detail = {}, settings = {}) {
     const { provider, model } = profile
     const still = motion.matches || settings.reduced
@@ -58,6 +63,8 @@
       (idleMs >= 45000 ? 'sleep' : idleSequence[Math.floor(idleMs / 5000)]))
     const walking = mode === 'walk' || state === 'waiting' || (detail.waiting && state === 'thinking')
     const jumping = state === 'pass' || state === 'done'
+    const deskWork = ['thinking','edit','read','reply','command'].includes(state)
+    const sleepy = deskWork ? detail.night ?? nightShift(new Date().getHours()) : 0
     spriteContext.clearRect(0, 0, spriteSheet.width, spriteSheet.height)
     if (state === 'audio') {
       // Move the headset with the dancer, leaving the speakers on the floor.
@@ -67,7 +74,7 @@
       art(3, 4, ['....vvvvvvvvv....','..vvwwwwwwwwwvv..','.vv...........vv.','.v.............v.','vv.............vv','v...............v','v...............v','v...............v'])
       for (const x of [1,17]) art(x, 11, ['.iii.','ivvvi','ivpvi','ivpvi','ivpvi','ivvvi','.iii.'])
       spriteContext.restore()
-    } else baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile, !!detail.children?.length)
+    } else baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile, !!detail.children?.length, sleepy)
     // Follow the mouse only while resting. Relocate both pupils together,
     // preserving the original movement of each model's eyes and glasses.
     if (mode === 'look' || mode === 'sleep' || state === 'fail') {
@@ -90,7 +97,7 @@
       }
     }
 
-    if (settings.seasonal && state !== 'audio') {
+    if (settings.seasonal && !sleepy && state !== 'audio') {
       if (season === 0) art(6, 2, ['......www','...rrrr.w','..rrrrr..','.rrrrrrr.','wwwwwwwww'])
       if (season === 1) art(4, 4, ['.pp.','pggp','pggp','.pp.','..m.'])
       if (season === 2) art(5, 3, ['..ggggg..','.ggggggg.','.rrrrrrr.','ggggggggg'])
@@ -234,15 +241,28 @@
         break
     }
 
-    // The context indicator stays outside the tool monitor.
+    if (sleepy) {
+      art(42, 3, ['..gggg..','.gggggg.','gggggggg','wwwgwwww','...d....','...d....','...d....','..ddd...'])
+      if (sleepy >= 2 && tick % 18 < 6) art(22, 5 - bob, ['bbb','..b','.b.','b..','bbb'])
+    }
+    // Leave the active tool visible as the desk fills up.
+
     const load = detail.context
-    const busy = !mode && !jumping && !['question','approval','compact'].includes(state)
+    const busy = !mode && !jumping && !['question','approval','compact','error','limit','offline','fail','ciFail','merged','deployed'].includes(state)
+    if (busy && detail.startedAt) {
+      const cups = Math.min(3, Math.floor((Date.now() - detail.startedAt) / 300000))
+      for (let i = 0; i < cups; i++)
+        art(45 - 7 * i, 19, ['wwww..','wggwww','wwww.w','wwwww.','iiii..'])
+    }
     if (busy && load != null) {
-      if (load >= 90) {
-        paper(0, 14)
-        for (let i = 0; i < 3; i++) paper(44 - i, 14 - i * 2 + beat)
+      if (load >= 80) {
+        const layers = 1 + Math.floor((Math.min(load, 100) - 80) / 4)
+        for (let i = 0; i < layers; i++) {
+          const x = i % 2
+          art(x, 21 - i * 3, ['wwwwwwwwww','bbbbbbbbbw','dddddddddd'])
+          if (i >= 2) art(11 - x, 27 - i * 3, ['wwwwwwwww','wwwwwwwww','ddddddddd'])
+        }
       } else if (load >= 75) sweat()
-      else if (load >= 50 && tick % 26 < 8 && state !== 'agent') cup(42, 17)
       else if (load < 25 && phase < 3) spark(3, 3 + beat, mint)
     }
     if (busy && !walking && state !== 'agent' && tick % 36 >= 30) {

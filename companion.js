@@ -38,14 +38,14 @@
       ctx.fillStyle = color
       ctx.fillRect(x, y, w, h)
     }
-    function character(provider, model, effort, y, tick, state) {
+    function character(provider, model, effort, y, tick, state, sleepy) {
       const active = state !== 'idle' && state !== 'done' && state !== 'approval' && state !== 'question'
       const focused = effort === 'high' || effort === 'max'
       const quick = /^(flash|haiku|mini|nano|spark|fast)$/.test(model)
       const pulse = tick % (quick ? 4 : model === 'opus' ? 12 : 8)
       const bounce = pulse === 1 && (quick || model === 'sonnet' || effort === 'low')
       const lift = state === 'done' ? 0 : bounce ? 2 : provider === 'gemini' && pulse < 3 ? 1 : 0
-      const blink = tick % (quick ? 13 : 23) === 12
+      const blink = tick % (quick ? 13 : 23) === 12 || (sleepy && tick % 18 < sleepy * 2)
       const accent = {claude:'#ff9166', gemini:'#87baff', grok:'#eceaf9', local:'#c594ff', codex:mint}[provider]
       const trim = state === 'approval' ? pink : gold
       ctx.save()
@@ -117,7 +117,18 @@
         box(12, 9 + adjust, 1, 1, frame)
       }
       for (const x of [9, 14]) box(x, 9, 2, blink ? 1 : 2, provider === 'claude' && !glasses ? ink : light)
-      if (focused && active) {
+      if (sleepy) {
+        // Nightcap and striped pyjamas follow the character's own bounce.
+        box(5, 2, 13, 2, light)
+        box(7, -1, 9, 3, '#8171d8')
+        box(10, -3, 9, 2, '#ab99ff')
+        box(17, -1, 2, 2, '#8171d8')
+        box(18, 0, 3, 3, light)
+        box(6, 14, 11, 3, '#8171d8')
+        for (let x = 7; x < 17; x += 3) box(x, 14, 1, 3, light)
+        if (blink) box(10, 12, 3, 2, pink)
+      }
+      if (!sleepy && focused && active) {
         // Concentration marks remain visible even with reduced motion.
         box(18, 1, 1, 3, gold)
         box(20, 0, 1, 2, gold)
@@ -134,14 +145,14 @@
       return motion.matches ? 0 : Math.floor(time / (pace * speed))
     }
 
-    function draw(state, time, profile, hasTeam = false) {
+    function draw(state, time, profile, hasTeam = false, sleepy = 0) {
       const { provider, model, effort } = profile
       const tick = frame(time, profile)
       const beat = tick % 2
       const idle = state === 'idle'
       const done = state === 'done'
       const y = done ? 6 - [0, 4, 6, 3][tick % 4] : 6
-      const accent = character(provider, model, effort, y, tick, state)
+      const accent = character(provider, model, effort, y, tick, state, sleepy)
       if (state === 'question') {
         // A floating question mark distinguishes answers from permission prompts.
         const top = 3 + beat
