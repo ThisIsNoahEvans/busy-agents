@@ -144,19 +144,6 @@ function updateCard() {
     heading.replaceChildren(badgeFor(project), name)
     activeDesk.heading = summary + project.name
   }
-  const labels = {
-    pr: 'Pull request',
-    question: 'Needs an answer',
-    approval: 'Needs approval',
-    thinking: 'Working',
-    read: 'Reading',
-    edit: 'Editing',
-    web: 'Browsing',
-    command: 'Running a command',
-    reply: 'Replying',
-    agent: 'Delegating',
-    test: 'Testing',
-  }
   const remaining = new Map(Array.from(list.children, action => [action.threadKey, action]))
   members.forEach(({ row, detail, title, thread }) => {
     const threadKey = thread?.id ?? row
@@ -176,7 +163,7 @@ function updateCard() {
     const { provider, model, effort } = detail.profile
     const values = [
       title,
-      labels[detail.state] || detail.state,
+      activityLabel(detail.state),
       [
         detail.modelName ||
           thread?.modelSelection?.model ||

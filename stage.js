@@ -19,29 +19,7 @@ function sprite(detail, time) {
   return tile
 }
 
-const showcase = [
-  ...nativeStates,
-  'test',
-  'pass',
-  'fail',
-  'commit',
-  'push',
-  'pr',
-  'review',
-  'install',
-  'debug',
-  'delete',
-  'image',
-  'audio',
-  'compact',
-  'limit',
-  'offline',
-  'error',
-  'waiting',
-  ...new Set(idleSequence),
-  'sleep',
-  'wake',
-]
+const showcase = [...Object.keys(activityNames), ...new Set(idleSequence), 'sleep', 'wake']
 const models = [
   'Claude Sonnet Low',
   'Codex High',
@@ -66,17 +44,22 @@ const actors = new Map()
 function demo(now) {
   demoStart ??= now
   const step = Math.floor(((now - demoStart) * settings.speed) / 2200)
-  const name = showcase[step % showcase.length]
+  const name = demoChoice || showcase[step % showcase.length]
   const idle = idleSequence.includes(name) || ['wake', 'sleep'].includes(name)
-  const state = idle ? 'idle' : name
-  const team = ['agent', 'edit', 'command'].includes(state)
+  const state = idle ? 'idle' : ({
+    night: 'thinking', overtime: 'command', paperwork: 'read', band: 'audio',
+  })[name] || name
+  const team = ['agent', 'briefing', 'merged', 'band'].includes(name)
   return {
     state,
+    demoName: name,
     idleAction: idle ? name : undefined,
-    profile: profileFor(models[step % models.length]),
-    context: [10, 55, 80, 94][step % 4],
+    profile: profileFor(models[demoChoice ? 0 : step % models.length]),
+    context: name === 'paperwork' ? 99 : undefined,
+    night: name === 'night' ? 3 : 0,
+    startedAt: name === 'overtime' ? Date.now() - 16 * 60000 : undefined,
     children: team
-      ? ['read', 'test', 'debug'].map((state, i) => ({
+      ? (name === 'band' ? ['audio', 'audio'] : ['read', 'test', 'debug']).map((state, i) => ({
           id: 'demo' + i,
           state,
           profile: profileFor(models[i + 1]),
