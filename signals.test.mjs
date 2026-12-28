@@ -131,3 +131,54 @@ assert.equal(selected({}).state, 'deploy')
 rows = []
 assert.equal(selected({subagents:[{id:'one', status:'running', progress:'Running CI'}]}).children[0].state, 'ci')
 console.log('Activity signals passed')
+
+// Recent, direct, successful operations can be latched by either renderer.
+// Projections may contain bare items or wrapped visible turn items.
+const completedAt = new Date().toISOString()
+const completed = {status:'completed', completedAt}
+const ok = {...completed, exitCode:0}
+const deploy = command('firebase deploy --only hosting', ok)
+const merge = tool('mcp__t3_code__pull_request_merge', {...completed, result:{structuredContent:{state:'merged'}}})
+const published = tool('mcp__codex_apps__sites_deploy_site_version', {...completed, output:{structuredContent:{status:'succeeded'}}})
+const idleForm = {querySelector: () => null}
+const idleRow = {...row, getAttribute: () => 'Deploy test.js, Project'}
+for (const [item, state] of [[deploy,'deployed'], [merge,'merged'], [published,'deployed'], [command('gh pr merge 22 --squash', ok),'merged']]) {
+  const projection = {id:'t', turnItems:[], visibleTurnItems:[{item}]}
+  assert.equal(selected(projection).state, state)
+  assert.equal(background(projection).state, state)
+  assert.equal(signals(idleForm, anchor, projection).state, state)
+  assert.equal(backgroundSignals(idleRow, title, projection).state, state)
+  assert.equal(selected({...projection,pendingRuntimeRequest:{kind:'approval'}}).state, 'approval')
+  assert.equal(background({...projection,blockedOnThreadWait:true}).state, 'waiting')
+  const old = {...projection, turnItems:[{...item, completedAt:Date.now()-3000}]}
+  assert.equal(background(old).state, 'thinking')
+  assert.equal(signals(idleForm, anchor, old).state, 'idle')
+  for (const change of [{completedAt:null}, {completedAt:'invalid'}, {completedAt:Date.now()+5000},
+    {status:'cancelled'}, {status:'running'}, {status:'failed'}, {outputIndicatesFailure:true}, {exitCode:1}]) {
+    assert.notEqual(itemState({...item, ...change}), state)
+  }
+}
+for (const cmd of ['git merge main', 'gh pr merge 22 --auto', 'gh pr merge --disable-auto', 'echo gh pr merge 22',
+  'gh pr merge 22 || true', 'gh pr merge --help']) expect(command(cmd, ok), 'merge')
+for (const cmd of ['firebase deploy --dry-run', 'gcloud run deploy app --async', 'echo firebase deploy',
+  'firebase deploy || true', 'firebase deploy; echo done', 'npm run deploy -- --help']) expect(command(cmd, ok), 'deploy')
+expect(command('firebase deploy', completed), 'deploy')
+expect(command('', {...ok, description:'firebase deploy'}), 'deploy')
+expect(command('gh pr merge 22', {...ok, result:{state:'open'}}), 'merge')
+expect(command('firebase deploy', {...ok, result:{status:'pending'}}), 'deploy')
+expect({...merge, result:{state:'open'}}, 'merge')
+expect({...merge, result:null}, 'merge')
+expect({...merge, result:{isError:true, structuredContent:{state:'merged'}}}, 'merge')
+expect({...published, output:{structuredContent:{status:'publishing'}}}, 'deploy')
+expect({...published, output:'Deployment succeeded'}, 'deploy')
+assert.equal(selected({turnItems:[deploy, {type:'user_message'}]}).state, 'thinking')
+assert.equal(selected({activeRunId:'new', turnItems:[{...merge,runId:'old'}]}).state, 'thinking')
+assert.equal(signals(idleForm, anchor, {turnItems:[command('firebase deploy')]}).state, 'idle')
+const sidebar = {...row, __reactFiber$test:{memoizedProps:{thread:{id:'t', environmentId:'local', turnItems:[merge]}}}}
+assert.equal(signals(form, anchor, {id:'t'}, sidebar).state, 'merged')
+assert.equal(signals(form, anchor, {id:'t',environmentId:'remote'}, sidebar).state, 'thinking')
+assert.equal(signals(form, anchor, {id:'t',pendingRuntimeRequest:{kind:'user_input'}}, sidebar).state, 'question')
+const withCache = {...form, __reactFiber$test:{updateQueue:{memoCache:{data:[[{thread:{id:'t'}, turnItems:[deploy]}]]}}}}
+assert.equal(signals(withCache, anchor, {id:'t'}).state, 'deployed')
+assert.equal(JSON.stringify(selected({turnItems:[deploy]})).includes('firebase'), false)
+console.log('Recent deployment and PR merge signals passed')

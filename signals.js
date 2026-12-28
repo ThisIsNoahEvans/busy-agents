@@ -1,7 +1,7 @@
   // Adapt local T3 projection data to display-only primitives. No transcript,
   // command, tool output or provider response is retained in the display model.
   function projectionFor(form, thread) {
-    if (!thread?.id || Array.isArray(thread.turnItems)) return thread
+    if (!thread?.id || thread.turnItems?.length || thread.visibleTurnItems?.length) return thread
     let runs
     for (let node = currentFiber(form); node; node = node.return) {
       const props = node.memoizedProps
@@ -9,7 +9,7 @@
       for (const slots of node.updateQueue?.memoCache?.data ?? []) {
         if (!Array.isArray(slots)) continue
         for (const value of slots) {
-          if (!Array.isArray(value?.subagents)) continue
+          if (!Array.isArray(value?.subagents) && !Array.isArray(value?.turnItems) && !Array.isArray(value?.visibleTurnItems)) continue
           if (value.thread?.id === thread.id || (runs?.length && value.runs === runs)) return value
         }
       }
@@ -122,13 +122,42 @@
     if (/\b(command|running|bash|shell|terminal)\b/i.test(label)) return 'command'
   }
 
+  // A successful call can still mean "queued". Only use terminal result
+  // fields or a successful, direct CLI invocation. Never infer an outcome
+  // from a work label, description, transcript or free-form tool output.
+  const recentActivityMs = 2000
+  function outcome(state, item, command) {
+    if (state !== 'merge' && state !== 'deploy') return state
+    const completedAt = timestamp(item.completedAt)
+    const age = Date.now() - completedAt
+    if (!completedAt || age < 0 || age > recentActivityMs) return state
+    if (item.status && !['completed', 'succeeded'].includes(item.status)) return state
+    const result = item.result?.structuredContent ?? item.output?.structuredContent ?? item.structuredContent ?? item.result ?? item.output
+    if (item.result?.isError || item.output?.isError || result?.success === false) return state
+    if (state === 'merge' && (result?.merged === false || (result?.state && result.state !== 'merged'))) return state
+    if (state === 'deploy' && (result?.deployed === false || (result?.status && result.status !== 'succeeded'))) return state
+    if (typeof command === 'string' && command) {
+      if (item.exitCode !== 0 || command.length > 512 || /[;&|<>\n\r\x60$\\]/.test(command)) return state
+      if (/--(?:auto|disable-auto|queue|async|no-wait|dry-run|preview|help|version|if-present)\b|\s-h\b/i.test(command)) return state
+      const cmd = command.trim().replace(/\s+/g, ' ')
+      if (state === 'merge' && /^gh pr merge(?: |$)/.test(cmd)) return 'merged'
+      if (state === 'deploy' && /^(?:npx )?(?:firebase deploy|gcloud (?:run|app|functions) deploy|(?:npm|pnpm|yarn|bun) (?:run )?deploy|wrangler deploy|vercel (?:deploy|--prod)|fly(?:ctl)? deploy)(?: |$)/.test(cmd)) return 'deployed'
+    }
+    const name = item.toolName ?? item.tool ?? ''
+    if (state === 'merge' && /(?:^|[._])(?:pull_request_merge|merge_pull_request|merge_pr)$/i.test(name) &&
+        (result?.state === 'merged' || result?.merged === true)) return 'merged'
+    if (state === 'deploy' && /(?:^|[._])deploy(?:$|_)/i.test(name) &&
+        (result?.status === 'succeeded' || result?.deployed === true)) return 'deployed'
+    return state
+  }
+
   function itemState(item) {
     if (!item) return
     switch (item.type) {
       case 'command_execution': {
         const input = item.input
         const command = input?.cmd ?? input?.command ?? item.command ?? (typeof input === 'string' && input)
-        return classifyTool(command || item.description, item) ?? 'command'
+        return outcome(classifyTool(command || item.description, item) ?? 'command', item, command)
       }
       case 'mcp_tool_call':
       case 'dynamic_tool': {
@@ -137,7 +166,8 @@
         const path = input?.path ?? input?.file_path ?? input?.filePath ?? input?.filename ?? input
         const command = /(?:^|[\s_])(?:bash|shell|exec_command|run_command)$/i.test(name) ? input?.cmd ?? input?.command : ''
         const speech = /sound.*(?:extend|generate).audio/i.test(name) && (input?.voice_id || input?.voiceId)
-        return classifyTool([item.server, name, item.title, command, speech ? 'speech' : ''].join(' '), item, fileState(path))
+        const state = classifyTool([item.server, name, item.title, command, speech ? 'speech' : ''].join(' '), item, fileState(path))
+        return outcome(state, item, command)
       }
       case 'file_change': {
         if (item.operation === 'delete') return 'delete'
@@ -158,16 +188,17 @@
     }
   }
 
-  function projectedState(projection, thread) {
-    const items = projection?.turnItems ?? projection?.visibleTurnItems
+  function projectedState(projection, thread, idle = false) {
+    const items = projection?.turnItems?.length ? projection.turnItems : projection?.visibleTurnItems
     if (!Array.isArray(items)) return
     const runId = thread?.activeRunId ?? thread?.latestRunId
     for (let i = items.length - 1; i >= Math.max(0, items.length - 12); i--) {
       const item = items[i]?.item ?? items[i]
       if (!item || (runId && item.runId && runId !== item.runId)) continue
       if (item.type === 'user_message') return
-      if (item.completedAt && Date.now() - timestamp(item.completedAt) > 2000) return 'thinking'
+      if (item.completedAt && Date.now() - timestamp(item.completedAt) > recentActivityMs) return idle ? undefined : 'thinking'
       const state = itemState(item)
+      if (idle && state && state !== 'deployed' && state !== 'merged') return
       if (state) return state
     }
   }
@@ -235,7 +266,8 @@
 
   function signals(form, anchor, thread, selected) {
     const sidebarThread = selected && threadFor(selected, 'thread')
-    const same = !thread?.id || !sidebarThread?.id || thread.id === sidebarThread.id
+    const same = (!thread?.id || !sidebarThread?.id || thread.id === sidebarThread.id) &&
+      (!thread?.environmentId || !sidebarThread?.environmentId || thread.environmentId === sidebarThread.environmentId)
     thread ??= sidebarThread
     const projection = projectionFor(form, thread)
     const count = Math.max(runningCount(thread), same ? runningCount(sidebarThread, selected) : 0)
@@ -243,13 +275,15 @@
     const providers = projection?.providerThreads
     const provider = providers?.find(p => p.id === providerId) ?? (providers?.length === 1 ? providers[0] : undefined)
     const team = childSignals(projection, thread, count)
-    let state = shellState(same ? sidebarThread ?? thread : thread, activity(form, anchor))
-    if (!['question','approval','idle','error','offline','limit','waiting'].includes(state)) {
-      if (navigator.onLine === false) state = 'offline'
+    let state = shellState(thread, activity(form, anchor))
+    if (same && sidebarThread && sidebarThread !== thread) state = shellState(sidebarThread, state)
+    if (!['question','approval','error','offline','limit','waiting'].includes(state)) {
+      if (navigator.onLine === false) state = state === 'idle' ? 'idle' : 'offline'
       else {
-        const projected = projectedState(projection, thread)
+        const source = same && !projection?.turnItems?.length && !projection?.visibleTurnItems?.length ? sidebarThread : projection
+        const projected = projectedState(source, thread, state === 'idle')
         if (projected) state = projected
-        else if (state !== 'reply') {
+        else if (state !== 'reply' && state !== 'idle') {
           const row = document.querySelectorAll('[data-timeline-row-kind]:not([data-timeline-row-kind="working"])')
           const lastRow = row[row.length - 1]
           if (lastRow?.dataset.timelineRowKind === 'context-compaction') state = 'compact'
@@ -273,7 +307,7 @@
       : /^waiting$/i.test(status) ? 'waiting' : rowState(row, title)
     let state = shellState(thread, visible)
     const count = runningCount(thread, row)
-    if (state === 'thinking') state = projectedState(thread, thread) ?? state
+    if (state === 'thinking' || state === 'idle') state = projectedState(thread, thread, state === 'idle') ?? state
     if (state === 'idle' && count) state = 'agent'
     return { state, profile:rowProfile(thread), ...usageFor(thread),
       children: count ? childSignals(thread, thread, count).children : [] }
