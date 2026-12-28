@@ -328,6 +328,9 @@ try {
   await panel.getByText('Taking a screenshot', {exact:true}).waitFor({timeout:2000})
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+Shift+Comma')
+  await panel.getByLabel('Demo scene').selectOption('band')
+  await wait('audio')
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 156, null, {timeout:2000})
   await panel.getByText('Stop demo').click({timeout:2000})
   await page.waitForFunction(() => !document.querySelector('[data-busy-controls]'))
   await page.locator('form').evaluate(form => {
@@ -341,6 +344,11 @@ try {
   await page.locator('form').evaluate(form => form.__reactFiber$test.memoizedProps.activeThread.turnItems[0].exitCode=0)
   await wait('pass')
   for (const [item, state] of [
+    [{type:'dynamic_tool',toolName:'mcp__t3_code__preview_act'}, 'browser'],
+    [{type:'dynamic_tool',toolName:'mcp__t3_code__device_screenshot'}, 'screenshot'],
+    [{type:'dynamic_tool',toolName:'mcp__t3_code__device_open'}, 'device'],
+    [{type:'command_execution',input:'gh pr checks',exitCode:1}, 'ciFail'],
+    [{type:'command_execution',input:'firebase deploy --dry-run',exitCode:0}, 'deploy'],
     [{type:'command_execution',input:'ffmpeg -i take.mov mix.flac'}, 'audio'],
     [{type:'command_execution',input:'afplay mix.wav',exitCode:1}, 'error'],
     [{type:'dynamic_tool',toolName:'sound__generate_audio'}, 'audio'],
@@ -354,6 +362,15 @@ try {
     }, item)
     await wait(state)
   }
+  await page.locator('form').evaluate(form => {
+    form.__reactFiber$test.memoizedProps.activeThread.turnItems = [
+      {type:'dynamic_tool', toolName:'mcp__t3_code__pull_request_merge', status:'completed',
+        completedAt:Date.now(), result:{structuredContent:{state:'merged'}}},
+      {type:'reasoning'},
+    ]
+  })
+  await wait('merged')
+  await wait('thinking')
   assert.deepEqual(errors, [])
   console.log('Build, fallback and companion states passed')
 } finally {
