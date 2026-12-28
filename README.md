@@ -11,9 +11,9 @@ Give your coding agents a little pixel office. Hover over a project’s desk to 
 You’ll need **T3 Code for desktop**, **Git** and **Node.js 22.12 or later** with npm.
 
 - On **macOS**, keep T3 Code in Applications. The installer downloads its dependencies from npm.
-- On **Linux**, start the local T3 runtime first. You’ll need a systemd user session.
+- On **Linux**, start the local T3 runtime first.
 
-Run these commands on the machine where you open T3 Code. The installer builds the frontend locally and checks for T3 updates every five minutes.
+Run these commands on the machine where you open T3 Code. The installer builds the frontend locally once. It installs no background services or timers.
 
 ```sh
 git clone https://github.com/ThisIsNoahEvans/busy-agents.git
@@ -61,32 +61,34 @@ The band is silent, even when you turn it up to 11. Pick **Cycle through all** f
 
 To update Busy Agents itself, run `git pull --ff-only && sh install.sh` from the repository.
 
+After updating T3 Code, run `node ~/.busy-agents/build.mjs` before reopening T3 to refresh the custom frontend. If T3 is already open, save your drafts and reload the window afterwards.
+
 <details>
-<summary>Switch back to the built-in frontend and stop automatic checks</summary>
+<summary>Check automatically when launching from the terminal</summary>
 
-Save your drafts and select the built-in frontend under **View**. Then stop the updater for your system.
+The optional launcher runs the local check before opening T3. It skips rebuilding when nothing changed. If the refresh fails, it prints a warning and still launches T3. Opening T3 normally skips the check.
 
-**macOS**
-
-```sh
-launchctl bootout "gui/$(id -u)/local.busy-agents"
-mv ~/Library/LaunchAgents/local.busy-agents.plist ~/Library/LaunchAgents/local.busy-agents.plist.disabled
-```
-
-**Linux**
+On macOS, use the installed app’s name (`T3 Code` or `T3 Code (Nightly)`).
 
 ```sh
-systemctl --user disable --now busy-agents.timer
+sh ~/.busy-agents/start.sh open -a "T3 Code"
 ```
 
-The generated frontend stays in `~/.busy-agents`. You can remove that folder once you’ve switched back and stopped the updater.
+On Linux, put your usual T3 launch command and arguments after `sh ~/.busy-agents/start.sh`. The local runtime must already have the new client files for the check to pick them up.
 
 </details>
 
 <details>
-<summary>Upgrade from Busy T3</summary>
+<summary>Upgrade from an older installer or Busy T3</summary>
 
-Stop the old updater using the commands above with `busy-t3` in place of `busy-agents`. Follow [Install](#install) and select the new folder. Busy Agents reads your old preferences automatically when available.
+Run `sh install.sh` from the updated repository. After a successful build it disables the old launchd jobs on macOS or systemd timers on Linux for both Busy Agents and Busy T3. If you used Busy T3, select `~/.busy-agents/frontend` under **View → Use Custom Frontend…**. Busy Agents reads your old preferences automatically when available.
+
+</details>
+
+<details>
+<summary>Uninstall Busy Agents</summary>
+
+Save your drafts and select the built-in frontend under **View**. You can then remove `~/.busy-agents`.
 
 </details>
 
@@ -98,6 +100,7 @@ With T3 Code installed, run the activity tests and the Chromium-based build and 
 ```sh
 npm ci --ignore-scripts
 npx playwright-core install chromium
+sh install.test.sh
 node --test signals.test.mjs
 node test.mjs
 ```
