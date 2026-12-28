@@ -5,7 +5,7 @@ root="$HOME/.busy-agents"
 label=local.busy-agents
 plist="$HOME/Library/LaunchAgents/$label.plist"
 mkdir -p "$root" "$HOME/Library/LaunchAgents"
-cp build.mjs source.mjs companion.js signals.js development.js sprites.js controls.js office.js stage.js LICENSE T3-LICENSE package.json package-lock.json "$root/"
+cp build.mjs source.mjs companion.js signals.js tools.js development.js sprites.js controls.js office.js stage.js LICENSE T3-LICENSE package.json package-lock.json "$root/"
 cd "$root"
 npm ci --omit=dev --ignore-scripts
 node build.mjs

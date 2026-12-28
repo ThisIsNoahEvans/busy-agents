@@ -1,23 +1,8 @@
   // All poses share the scene clock, which stops at zero for reduced motion.
   function developmentScene(state, {
     box, art, spark, paper, parcel, smoke, tick, phase, beat, bob, ink, mint, white, light,
-    gold, red, blue, pink, violet, profile, baseSprite, spriteContext, ms, still, headphones,
+    gold, red, blue, pink, violet, profile, baseSprite, ms, still, headphones, actor, line,
   }) {
-    function actor(x = 0, y = 0, time = ms) {
-      spriteContext.save()
-      spriteContext.translate(x, y)
-      baseSprite('idle', time, profile)
-      spriteContext.restore()
-    }
-
-    // Keep diagonals on the pixel grid, including both endpoints.
-    function line(x, y, endX, endY, color, size = 1) {
-      const dx = endX - x, dy = endY - y
-      const steps = Math.max(1, Math.abs(dx), Math.abs(dy))
-      for (let i = 0; i <= steps; i++)
-        box(x + Math.round(dx * i / steps), y + Math.round(dy * i / steps), size, size, color)
-    }
-
     function hand(x, y) {
       box(x - 1, y - 1, 4, 4)
       box(x - 1, y - 1, 3, 3, light)

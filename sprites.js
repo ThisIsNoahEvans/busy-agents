@@ -54,6 +54,21 @@
     function parcel(x, y) {
       art(x, y, ['ggggwwwgggg','ggggwwwgggg','iiiiiiiiiii','gggggwggggg','gggggwggggg','ggggggggggg','gggiiiggggg','iiiiiiiiiii'])
     }
+    function actor(x = 0, y = 0, time = ms) {
+      spriteContext.save()
+      spriteContext.translate(x, y)
+      baseSprite('idle', time, profile)
+      spriteContext.restore()
+    }
+
+    // Keep diagonals on the pixel grid, including both endpoints.
+    function line(x, y, endX, endY, color, size = 1) {
+      const dx = endX - x, dy = endY - y
+      const steps = Math.max(1, Math.abs(dx), Math.abs(dy))
+      for (let i = 0; i <= steps; i++)
+        box(x + Math.round(dx * i / steps), y + Math.round(dy * i / steps), size, size, color)
+    }
+
     function headphones(lift = 0) {
       art(3, 4 - lift, ['....vvvvvvvvv....','..vvwwwwwwwwwvv..','.vv...........vv.','.v.............v.','vv.............vv','v...............v','v...............v','v...............v'])
       for (const x of [1,17]) art(x, 11 - lift, ['.iii.','ivvvi','ivpvi','ivpvi','ivpvi','ivvvi','.iii.'])
@@ -72,9 +87,9 @@
     spriteContext.clearRect(0, 0, spriteSheet.width, spriteSheet.height)
     const drawing = {
       box, art, spark, paper, parcel, smoke, tick, phase, beat, bob, ink, mint, white, light,
-      gold, red, blue, pink, violet, profile, baseSprite, spriteContext, ms, still, headphones,
+      gold, red, blue, pink, violet, profile, baseSprite, ms, still, headphones, actor, line,
     }
-    const custom = developmentScene(state, drawing)
+    const custom = toolScene(state, drawing) || developmentScene(state, drawing)
     if (state === 'audio') {
       // Move the headset with the dancer, leaving the speakers on the floor.
       spriteContext.save()
@@ -183,12 +198,6 @@
         box(36, 5 + beat, 6, 9, mint)
         art(31, 6, ['i..ii','i...i','iiiii','i....','ii...'])
         break
-      case 'install':
-        parcel(25, 16)
-        art(25, 13, ['gg.......gg','.gg.....gg.','..gg...gg..'])
-        box(28, 11 - phase, 5, 5, mint)
-        box(29, 12 - phase, 3, 3, ink)
-        break
       case 'delete':
         art(36, 15, ['bbbbbbbbb','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bbbbbbb.'])
         box(24 + 2 * phase, [15,11,8,6,6,8,11,15][phase], 4, 3, white)
@@ -200,17 +209,6 @@
         }
         art(25, 3 - bob, ['..ggg','..g.g','..g..','ggg..','ggg..'])
         art(36, 1 + bob, ['..ppppp','..p...p','..p...p','..p.ppp','ppp.ppp','ppp....'])
-        break
-      case 'image':
-        for (let i = 0; i < 5; i++) {
-          box(33 - i, 14 + 2 * i, 2, 2, gold)
-          box(34 + i, 14 + 2 * i, 2, 2, gold)
-        }
-        box(26, 6, 16, 12, white)
-        box(27, 7, 14, 7, blue)
-        box(37, 8, 3, 3, gold)
-        box(27, 14, 14, 3, mint)
-        box(29, 9 + phase, 2, 6, pink)
         break
       case 'offline':
         box(18, 19, 10, 2, violet)

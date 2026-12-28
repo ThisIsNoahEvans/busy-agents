@@ -2,24 +2,12 @@
   // whole pixels, including the ends of the arms that follow moving tools.
   function toolScene(state, {
     box, art, spark, paper, parcel, tick, phase, beat, bob, ink, mint, white,
-    light, gold, red, blue, pink, violet, profile, baseSprite, spriteContext, ms, still
+    light, gold, red, blue, pink, violet, profile, baseSprite, ms, still, actor, line
   }) {
     const slate = '#494469', wood = '#a45539'
     const step = tick % 16
-    function actor(x = 0, y = 0) {
-      spriteContext.save()
-      spriteContext.translate(x, y)
-      baseSprite('idle', ms, profile)
-      spriteContext.restore()
-    }
-    function stroke(x, y, endX, endY, color, width = 1) {
-      const dx = endX - x, dy = endY - y
-      const n = Math.max(Math.abs(dx), Math.abs(dy), 1)
-      for (let i = 0; i <= n; i++)
-        box(x + Math.round(dx * i / n), y + Math.round(dy * i / n), width, width, color)
-    }
     function hand(x, y, shoulder = 17, height = 18) {
-      stroke(shoulder, height, x - 1, y, mint, 2)
+      line(shoulder, height, x - 1, y, mint, 2)
       art(x - 2, y - 1, ['.ww.', 'wwww', '.ww.'])
     }
 
@@ -88,8 +76,8 @@
           box(33, 1, 1, 10, white)
           box(28, 6, 11, 1, white)
           for (const dx of [-1, 1]) {
-            stroke(33 + dx * 2, 4, 33 + dx * 4, 2, gold)
-            stroke(33 + dx * 2, 8, 33 + dx * 4, 10, gold)
+            line(33 + dx * 2, 4, 33 + dx * 4, 2, gold)
+            line(33 + dx * 2, 8, 33 + dx * 4, 10, gold)
           }
         } else if (step === 3) {
           spark(40, 4, gold)
@@ -103,8 +91,8 @@
         box(3, 9, 16, 5, red)
         actor(0, -4)
         box(2, 17, 19, 2, red)
-        stroke(4, 19, 17, 22, gold, 2)
-        stroke(17, 19, 4, 22, gold, 2)
+        line(4, 19, 17, 22, gold, 2)
+        line(17, 19, 4, 22, gold, 2)
         box(21, 13, 15, 10)
         box(22, 16, 13, 6, slate)
         box(23, 17, 10, 1, white)
@@ -144,7 +132,7 @@
         const start = Math.min(32, edge)
         box(start, 8 - fold, Math.abs(edge - 32) + 1, 12, white)
         box(edge, 8 - fold, 1, 12, light)
-        if (fold) stroke(edge, 19 - fold, 32, 20, blue)
+        if (fold) line(edge, 19 - fold, 32, 20, blue)
         if (phase < 2 || phase > 5)
           for (let i = 0; i < 3; i++) box(start + 2, 11 + i * 2 - fold, 4, 1, slate)
         art(19, 3, [
@@ -178,8 +166,8 @@
       case 'image': {
         const approach = [5,5,5,5,5,5,5,5,5,4,2,0,0,0,1,3][step]
         actor(approach, approach % 2 - 1)
-        stroke(36, 15, 31, 22, gold, 2)
-        stroke(39, 15, 44, 22, gold, 2)
+        line(36, 15, 31, 22, gold, 2)
+        line(39, 15, 44, 22, gold, 2)
         box(36, 1, 4, 4, gold)
         box(28, 17, 20, 2, gold)
         box(29, 3, 18, 14, white)
@@ -197,7 +185,7 @@
         const grip = painting ? x - 6 : 21 + approach
         const tip = painting ? x : grip + 2
         const top = painting ? y - beat : 10
-        stroke(grip - 2, 20, tip, top, wood, 2)
+        line(grip - 2, 20, tip, top, wood, 2)
         box(tip, top, 2, 2, pink)
         hand(grip, 18, 17 + approach)
         break
@@ -207,7 +195,7 @@
         // Wrap a strip of continents around the visible latitudes of the globe.
         box(32, 17, 3, 5, gold)
         box(27, 22, 13, 2, gold)
-        stroke(25, 18, 41, 2, gold, 2)
+        line(25, 18, 41, 2, gold, 2)
         const land = [
           '......mmm..........mm.....', '....mmmmm....mmmmmmmmm....',
           '..mmmmmmmm..mmmmmmmmmmm...', '..mmmmmm.....mmmm..mmmm...',
@@ -272,8 +260,8 @@
           ])
           const turn = [0,1,2,3,2,1,0,0][phase]
           for (const sign of [-1,1]) {
-            stroke(x, 13, x + sign * (3 - turn), 13 + sign * turn, gold)
-            stroke(x, 13, x + sign * turn, 13 - sign * (3 - turn), gold)
+            line(x, 13, x + sign * (3 - turn), 13 + sign * turn, gold)
+            line(x, 13, x + sign * turn, 13 - sign * (3 - turn), gold)
           }
           hand(x - 4, 13 + turn)
         } else hand(26, 16 - bob)
@@ -316,7 +304,7 @@
         const y = [4,4,5,8,11,9,6,4][phase]
         box(30, phase === 4 ? 12 : 10, 3, 1, white)
         box(31, 11, 1, 2, white)
-        stroke(21, 16, x, y, gold, 2)
+        line(21, 16, x, y, gold, 2)
         if (y < 6) art(x - 3, y - 2, ['.wwwwwww', 'wwddddww', 'w.ddddww', '...dd...'])
         else if (y < 9) art(x - 2, y - 3, ['.ww....', 'wwdw...', '.wddw..', '..wddw.', '...wdww', '....ww.'])
         else art(x - 2, y - 5, ['wwww', 'wddw', '.ddw', '.ddw', 'wwww', 'wwww'])
@@ -327,6 +315,12 @@
         }
         break
       }
+      case 'deployed':
+        baseSprite('done', ms, profile)
+        art(33, 7 - bob, ['....r....','...rrr...','..wwwww..','..wbbbw..','..wbbbw..','..wwwww..','.rwwwwwr.','rrwwwwwrr','rr.iii.rr','...ggg...','....g....'])
+        spark(46, 5 + beat, gold)
+        spark(30, 17 - bob, mint)
+        break
       case 'deploy': {
         actor()
         box(19, 19, 10, 5, slate)
@@ -361,7 +355,7 @@
       }
       case 'cloud': {
         // The rungs run diagonally into the near edge of the cloud.
-        for (const x of [20, 31]) stroke(x, 22, x + 11, 1, gold, 2)
+        for (const x of [20, 31]) line(x, 22, x + 11, 1, gold, 2)
         for (let i = 0; i < 5; i++) box(23 + i * 2, 20 - i * 4, 10, 2, wood)
         art(26, 1, [
           '.........wwwwww.........', '.......wwwwwwwwww.......', '......wwwwwwwwwwww......',
@@ -402,7 +396,7 @@
       }
       case 'calendar': {
         actor()
-        stroke(41, 6, 46, 21, gold, 2)
+        line(41, 6, 46, 21, gold, 2)
         box(24, 21, 24, 2, gold)
         box(24, 5, 19, 16, white)
         box(24, 5, 19, 4, red)
@@ -492,7 +486,7 @@
         const x = step < 11 ? 24 + length : 42 - (step - 10) * 4
         const y = step < 11 ? 14 + bob : 18
         hand(x - 3, y + 2)
-        stroke(x - 2, y + 1, x, y, white, 2)
+        line(x - 2, y + 1, x, y, white, 2)
         break
       }
       case 'speech': {
