@@ -49,6 +49,7 @@
 
   // The demo and both inspectors use the same names for tool states.
   const activityNames = {
+    ...activityTitles,
     idle:'Idle', thinking:'Thinking', read:'Reading', edit:'Editing', command:'Running a command',
     reply:'Replying', agent:'Delegating', done:'Complete', question:'Awaiting an answer',
     approval:'Awaiting approval', waiting:'Waiting for an agent', test:'Testing', pass:'Tests passed',

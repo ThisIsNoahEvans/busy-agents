@@ -19,7 +19,7 @@ function exercise() {
     'browser','device','screenshot','video','pdf','spreadsheet','image','web','database','auth',
     'install','build','deploy','deployed','cloud','email','calendar','archive','translate','math',
     'speech','conflict','merge','merged','review','ci','ciFail','debug','approval','waiting','limit',
-    'compact','retry','briefing','audio', ...instruments,
+    'compact','retry','briefing','audio', ...instruments, ...Object.keys(activityTitles),
   ]
   const sheet = document.createElement('canvas')
   sheet.id = 'sheet'

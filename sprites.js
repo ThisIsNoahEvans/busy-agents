@@ -89,7 +89,8 @@
       box, art, spark, paper, parcel, smoke, tick, phase, beat, bob, ink, mint, white, light,
       gold, red, blue, pink, violet, profile, baseSprite, ms, still, headphones, actor, line,
     }
-    const custom = toolScene(state, drawing) || developmentScene(state, drawing)
+    const custom = toolScene(state, drawing) || developmentScene(state, drawing) ||
+      craftScene(state, drawing) || fieldScene(state, drawing) || studioScene(state, drawing)
     if (state === 'audio') {
       // Move the headset with the dancer, leaving the speakers on the floor.
       spriteContext.save()

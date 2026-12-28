@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 root="$HOME/.busy-agents"
 mkdir -p "$root"
-cp build.mjs source.mjs start.sh companion.js signals.js tools.js development.js sprites.js controls.js office.js stage.js LICENSE T3-LICENSE "$root/"
+cp build.mjs source.mjs start.sh companion.js actions.js signals.js craft.js field.js studio.js tools.js development.js sprites.js controls.js office.js stage.js LICENSE T3-LICENSE "$root/"
 if [ "$(uname)" = Darwin ]; then
   cp package.json package-lock.json "$root/"
   (cd "$root" && npm ci --omit=dev --ignore-scripts)

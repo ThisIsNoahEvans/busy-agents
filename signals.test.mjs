@@ -10,7 +10,7 @@ let rows = []
 const document = { querySelectorAll: () => rows }
 const navigator = { onLine: true }
 const { itemState, classifyTool, signals, backgroundSignals } = new Function('document', 'navigator',
-  helpers + read('signals.js') + '\nreturn { itemState, classifyTool, signals, backgroundSignals }'
+  helpers + read('actions.js') + read('signals.js') + '\nreturn { itemState, classifyTool, signals, backgroundSignals }'
 )(document, navigator)
 const command = (input, extra) => ({type:'command_execution', input, ...extra})
 const tool = (toolName, extra) => ({type:'dynamic_tool', toolName, ...extra})
@@ -37,7 +37,7 @@ for (const [state, names] of Object.entries({
   merge: ['mcp__t3_code__pull_request_merge', 'mcp__github__merge_pull_request'],
   ci: ['mcp__t3_code__ci_logs', 'watch_pull_request'],
   retry: ['mcp__t3_code__ci_rerun'],
-  agent: ['mcp__t3_code__delegate_task'],
+  delegate: ['mcp__t3_code__delegate_task'],
   waiting: ['mcp__t3_code__t3_thread_wait', 'wait_agent'],
   review: ['mcp__t3_code__pull_request_review'],
   pr: ['mcp__t3_code__pull_request_create'],
@@ -53,8 +53,9 @@ expect(tool('custom', {title:'Fixing a bug'}), 'debug')
 expect(tool('custom', {input:{prompt:'generate speech', text:'deploy'}}), undefined)
 
 for (const [state, inputs] of Object.entries({
-  browser: ['agent-browser open https://example.org/ci', 'npx playwright open'],
-  device: ['xcrun simctl boot iPhone', 'adb shell', 'agent-device tap 1 2'],
+  navigate: ['agent-browser open https://example.org/ci', 'npx playwright open'],
+  simulator: ['xcrun simctl boot iPhone'],
+  device: ['adb shell', 'agent-device tap 1 2'],
   screenshot: ['xcrun simctl io booted screenshot out.png', 'screencapture screen.png'],
   video: ['ffmpeg -i in.wav out.mp4', 'ffprobe clip.MOV', 'ffmpeg -version'],
   audio: ['ffmpeg -i take.mov mix.flac', 'afplay test.wav', 'cat clips/test.WAV?x=1'],
@@ -190,3 +191,35 @@ const withCache = {...form, __reactFiber$test:{updateQueue:{memoCache:{data:[[{t
 assert.equal(signals(withCache, anchor, {id:'t'}).state, 'deployed')
 assert.equal(JSON.stringify(selected({turnItems:[deploy]})).includes('firebase'), false)
 console.log('Recent deployment and PR merge signals passed')
+
+// Exercise provider envelopes as well as the common projection.
+expect({hookEventName:'PreToolUse',toolCall:{name:'run_command',args:{CommandLine:'npm run lint'}}}, 'lint')
+expect({hook_event_name:'BeforeTool',tool_name:'run_shell_command',tool_input:{command:'git worktree add ../work'}}, 'worktree')
+expect({hook_event_name:'PreToolUse',tool_name:'Read',tool_input:{file_path:'/tools/SKILL.md'}}, 'skill')
+expect({hook_event_name:'AfterAgent'}, 'done')
+expect({hook_event_name:'PostToolUseFailure',tool_name:'Write'}, 'error')
+expect({method:'turn/plan/updated'}, 'planUpdate')
+expect({method:'item/started',params:{item:{type:'collabAgentToolCall', tool:'spawnAgent'}}}, 'spawn')
+expect({method:'item/started',params:{item:{type:'commandExecution', command:'git cherry-pick abc'}}}, 'cherryPick')
+expect({type:'mcpToolCall',server:'slack',tool:'send_message'}, 'message')
+expect(tool('mcp__t3_code__preview_act',{input:{action:{type:'click'}}}), 'click')
+expect(tool('mcp__t3_code__preview_resize'), 'resize')
+expect(tool('wait_agent',{input:{ids:['a','b']}}), 'waitTeam')
+expect(tool('Read',{input:{file_path:'docs/CLAUDE.md'}}), 'instructions')
+expect(tool('LSP',{input:{operation:'findReferences'}}), 'references')
+expect(tool('TodoWrite'), 'planUpdate')
+expect(tool('Write',{input:{file_path:'MEMORY.md'}}), 'memorySave')
+expect(tool('mcp__figma__get_screenshot'), 'figma')
+expect(tool('custom',{input:{text:'click',prompt:'git stash'}}), undefined)
+for (const [cmd, state] of Object.entries({
+  'git commit -S -m hello':'sign', 'git stash pop':'unstash', 'rg "git commit"':'search',
+  'git switch -c topic':'branch', 'git -C /tmp/foo pull':'pull', 'mv old new':'rename',
+  'npm run typecheck':'types', 'npx prettier --write .':'format', 'npm audit':'scan',
+  'gh pr review 1 --approve':'approve', 'docker compose up':'docker', 'npm run dev':'server',
+  'xcrun simctl install booted app':'installApp', 'cat src/plan.js':'read',
+  'curl https://example.org':'api', 'git commit -m "npm run lint"':'commit',
+})) expect(command(cmd), state)
+const catalogue = new Function(read('actions.js') + '\nreturn actions')()
+assert.equal(catalogue.length, 124)
+assert.equal(new Set(catalogue.map(([key]) => key)).size, catalogue.length)
+for (const [state,, names] of catalogue) expect(tool(names.split(' ')[0]), state)
