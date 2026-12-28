@@ -144,19 +144,6 @@ function updateCard() {
     heading.replaceChildren(badgeFor(project), name)
     activeDesk.heading = summary + project.name
   }
-  const labels = {
-    pr: 'Pull request',
-    question: 'Needs an answer',
-    approval: 'Needs approval',
-    thinking: 'Working',
-    read: 'Reading',
-    edit: 'Editing',
-    web: 'Browsing',
-    command: 'Running a command',
-    reply: 'Replying',
-    agent: 'Delegating',
-    test: 'Testing',
-  }
   const remaining = new Map(Array.from(list.children, action => [action.threadKey, action]))
   members.forEach(({ row, detail, title, thread }) => {
     const threadKey = thread?.id ?? row
@@ -176,7 +163,7 @@ function updateCard() {
     const { provider, model, effort } = detail.profile
     const values = [
       title,
-      labels[detail.state] || detail.state,
+      activityLabel(detail.state),
       [
         detail.modelName ||
           thread?.modelSelection?.model ||
@@ -377,19 +364,90 @@ function syncOffice(entries) {
   mountOffice(header)
   seat()
 }
+// Only connect desks for explicit parent/child links on the visible floor.
+// Environment IDs keep threads from different runtimes separate.
+function floorCast() {
+  const entries = projects.slice(floorIndex * pageSize, (floorIndex + 1) * pageSize)
+    .flatMap((group, desk) => group ? group.members.map(({thread, detail}) => ({
+      thread, detail, desk,
+    })) : [])
+  const key = (env, id) => JSON.stringify([env, id])
+  const byThread = new Map()
+  for (const entry of entries) {
+    const {thread} = entry
+    if (thread?.id != null) byThread.set(key(thread.environmentId, thread.id), entry)
+  }
+  const poses = bandParts(entries.map(entry => entry.detail))
+  const links = []
+  for (const {thread, detail, desk} of entries) {
+    const team = [detail]
+    for (const child of detail.children ?? []) {
+      team.push(child)
+      if (child.threadId == null) continue
+      const helper = byThread.get(key(child.environmentId ?? thread?.environmentId, child.threadId))
+      if (helper) {
+        team.push(helper.detail)
+        links.push([desk, helper.desk])
+      }
+    }
+    if (team.some(person => person.state === 'merged')) {
+      for (const person of team) if (canJoin(person)) poses.set(person, 'merged')
+    }
+  }
+  return { poses, links }
+}
+
+let launchStart, launching = false
+function officeEvents(r, time, links) {
+  const success = detail => detail?.state === 'deployed' || detail?.children?.some(child => child.state === 'deployed')
+  const deployed = !!success(current) || projects.some(group => group?.members.some(entry => success(entry.detail)))
+  if (deployed && !launching) launchStart = performance.now()
+  launching = deployed
+  const age = (performance.now() - launchStart) * settings.speed
+  if (age < 3300) {
+    // Rocket crosses the skyline, clear of project badges and desk labels.
+    const t = time ? age / 3300 : 0.5
+    const x = Math.round(196 * t) - 12, y = 20 - Math.round(13 * Math.sin(t * Math.PI))
+    r(x - 7, y + 2, 8, 3, pink)
+    r(x - 4, y + 3, 5, 1, gold)
+    r(x, y, 4, 7, pink)
+    r(x + 2, y + 1, 9, 5, light)
+    r(x + 6, y + 2, 3, 3, '#6885cf')
+    r(x + 11, y + 2, 2, 3, pink)
+    r(x + 13, y + 3, 1, 1, pink)
+  }
+  if (!links.length || !time) return
+  const turn = time * settings.speed / 3600
+  const t = (turn % 1) * 1.8
+  if (t > 1) return
+  let [from, to] = links[Math.floor(turn) % links.length]
+  if (Math.floor(turn / links.length) % 2) [from, to] = [to, from]
+  const x = Math.round(14 + 60 * ((from % 3) * (1 - t) + (to % 3) * t) + (from === to ? 25 * t : 0))
+  const y = Math.round(48 + 49 * (Math.floor(from / 3) * (1 - t) + Math.floor(to / 3) * t) - 13 * Math.sin(t * Math.PI))
+  r(x - 1, y - 1, 10, 9, ink)
+  r(x, y, 8, 7, light)
+  r(x + 1, y + 1, 6, 1, pink)
+  r(x + 1, y + 3, 5, 1, ink)
+  r(x + 1, y + 5, 3, 1, ink)
+}
+
 function drawOffice(time) {
   if (!office.isConnected) return
   const r = (x, y, w, h, c) => {
     floor.fillStyle = c
     floor.fillRect(x, y, w, h)
   }
+  const { poses, links } = floorCast()
+  const night = nightShift(new Date().getHours())
   const tick = Math.floor(time / 350)
   r(0, 0, 180, 180, '#302d50')
   // Skyline with three panes, distant stars and a train.
   r(32, 3, 116, 30, '#181a33')
-  for (let i = 0; i < 4; i++) r(34, 5 + 6 * i, 112, 6, ['#464684', '#625b9f', '#a476a3', '#ed9c88'][i])
+  const sky = night ? ['#191936','#272650','#363463','#474576'] : ['#464684','#625b9f','#a476a3','#ed9c88']
+  for (let i = 0; i < 4; i++) r(34, 5 + 6 * i, 112, 6, sky[i])
   for (let i = 0; i < 13; i++) r(36 + ((i * 41) % 108), 6 + (i % 6), 1, 1, '#ffeab7')
   r(117, 7, 6, 6, '#ffe7a4')
+  if (night) r(119, 6, 5, 5, sky[0])
   for (let i = 0; i < 16; i++) {
     const h = 5 + ((i * 11) % 12)
     r(34 + 7 * i, 30 - h, 7, h, '#282b52')
@@ -430,20 +488,18 @@ function drawOffice(time) {
         }
       }
       group.lead = identity(members[offset])
-      if (members.length === 1) floor.drawImage(sprite(members[0].detail, time), x + 4, y + 4)
-      else {
-        for (let j = 0; j < 2; j++)
-          floor.drawImage(
-            sprite(members[(offset + j) % members.length].detail, time),
-            0,
-            0,
-            24,
-            24,
-            x + 2 + j * 25,
-            y + 4,
-            24,
-            24,
-          )
+      for (let j = 0; j < Math.min(2, members.length); j++) {
+        const { detail } = members[(offset + j) % members.length]
+        const pose = poses.get(detail)
+        const solo = members.length === 1
+        drawCompact(floor, pose ? { ...detail, state: pose } : detail, time,
+          x + (solo ? 4 : j * 26), y + 4, solo ? 52 : 26)
+      }
+      if (night) {
+        r(x + 50, y + 16, 1, 12, '#c59974')
+        r(x + 48, y + 14, 5, 3, gold)
+        r(x + 47, y + 17, 7, 2, '#fff1ce')
+        r(x + 47, y + 27, 7, 1, gold)
       }
     } else {
       r(x + 15, y + 15, 20, 12, ink)
@@ -451,4 +507,5 @@ function drawOffice(time) {
       r(x + 19, y + 27, 12, 1, ink)
     }
   }
+  officeEvents(r, time, links)
 }

@@ -14,34 +14,12 @@ function sprite(detail, time) {
     still() ? 0 : time * settings.speed,
     override ? { ...profile, provider: override } : profile,
     detail,
-    { ...settings, reducedMotion: still() },
+    settings,
   )
   return tile
 }
 
-const showcase = [
-  ...nativeStates,
-  'test',
-  'pass',
-  'fail',
-  'commit',
-  'push',
-  'pr',
-  'review',
-  'install',
-  'debug',
-  'delete',
-  'image',
-  'audio',
-  'compact',
-  'limit',
-  'offline',
-  'error',
-  'waiting',
-  ...new Set(idleSequence),
-  'sleep',
-  'wake',
-]
+const showcase = [...Object.keys(activityNames), ...new Set(idleSequence), 'sleep', 'wake']
 const models = [
   'Claude Sonnet Low',
   'Codex High',
@@ -66,17 +44,22 @@ const actors = new Map()
 function demo(now) {
   demoStart ??= now
   const step = Math.floor(((now - demoStart) * settings.speed) / 2200)
-  const name = showcase[step % showcase.length]
+  const name = demoChoice || showcase[step % showcase.length]
   const idle = idleSequence.includes(name) || ['wake', 'sleep'].includes(name)
-  const state = idle ? 'idle' : name
-  const team = ['agent', 'edit', 'command'].includes(state)
+  const state = idle ? 'idle' : ({
+    night: 'thinking', overtime: 'command', paperwork: 'read', band: 'audio',
+  })[name] || name
+  const team = ['agent', 'briefing', 'merged', 'band'].includes(name)
   return {
     state,
+    demoName: name,
     idleAction: idle ? name : undefined,
-    profile: profileFor(models[step % models.length]),
-    context: [10, 55, 80, 94][step % 4],
+    profile: profileFor(models[demoChoice ? 0 : step % models.length]),
+    context: name === 'paperwork' ? 99 : undefined,
+    night: name === 'night' ? 3 : 0,
+    startedAt: name === 'overtime' ? Date.now() - 16 * 60000 : undefined,
     children: team
-      ? ['read', 'test', 'debug'].map((state, i) => ({
+      ? (name === 'band' ? ['audio', 'audio'] : ['read', 'test', 'debug']).map((state, i) => ({
           id: 'demo' + i,
           state,
           profile: profileFor(models[i + 1]),
@@ -85,23 +68,52 @@ function demo(now) {
   }
 }
 
-function updateTeam(detail, now) {
+const instruments = ['bandGuitar', 'bandDrums', 'bandKeys']
+function bandParts(members) {
+  const musicians = members.filter(person => person.state === 'audio')
+  return new Map(musicians.length < 2 ? [] :
+    musicians.map((person, i) => [person, instruments[i % instruments.length]]))
+}
+
+// Only decorate the drawing. Inspectors keep the underlying tool activity.
+function canJoin(person) {
+  return !['approval','question','offline','error','fail','ciFail','limit','conflict'].includes(person.state)
+}
+let briefingUntil = 0, mergeUntil = 0, parts = new Map()
+function updateTeam(detail, now, entering) {
   const live = new Set()
   for (const child of detail.children.slice(0, 8)) {
     live.add(child.id)
     const prev = actors.get(child.id)
+    if ((!prev || prev.left) && !entering && !still() && !settings.demo) briefingUntil = now + 1050
     actors.set(child.id, { child, joined: prev?.left ? now : (prev?.joined ?? now) })
   }
   for (const [id, actor] of actors) {
     if (live.has(id)) continue
     const result = detail.completedChildren?.find((c) => c.id === id)
-    if ((!result && !settings.demo) || still()) {
+    if ((!result && (!settings.demo || demoChoice)) || still()) {
       actors.delete(id)
       continue
     }
     actor.left ??= now
     actor.outcome = result?.state ?? (id === 'demo2' ? 'fail' : 'pass')
     if (now - actor.left >= 1850) actors.delete(id)
+  }
+  const members = [detail, ...detail.children.slice(0, 8)]
+  parts = bandParts(members)
+  if (settings.demo) mergeUntil = 0
+  if (members.some(person => person.state === 'merged')) mergeUntil = now + 1800
+}
+
+// Keep the whole instrument or tool in view when two agents share a desk.
+// Plain characters still use the original close crop at small sizes.
+function drawCompact(ctx, detail, time, x, y, width) {
+  const image = sprite(detail, time)
+  if (width === 52 || nativeStates.has(detail.state)) {
+    ctx.drawImage(image, 0, 0, width, 24, x, y, width, 24)
+  } else {
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(image, x, y + 24 - width / 2, width, width / 2)
   }
 }
 
@@ -121,8 +133,15 @@ function paintTeam(now) {
   pet.style.left = 18 + (walking ? Math.round(distance * Math.sin(step * Math.PI) ** 2) : 0) + 'px'
   display.clearRect(0, 0, pet.width, 24)
   const celebrating = [...actors.values()].some((a) => a.left && a.outcome === 'pass' && now - a.left > 650)
-  const state =
-    celebrating && !['approval', 'question', 'error'].includes(current.state) ? 'done' : current.state
+  const merging = now < mergeUntil
+  const briefing = !frozen && now < briefingUntil && current.children.length
+  let state = parts.get(current) ?? current.state
+  if (canJoin(current)) {
+    if (merging) state = 'merged'
+    else if (briefing) state = 'briefing'
+    else if (celebrating && !parts.has(current)) state = 'done'
+    else if (current.waiting && current.state === 'thinking') state = 'waiting'
+  }
   display.drawImage(
     sprite({ ...current, state, mouseX: pointer, typing: now - lastTyping < 1200, idleMs: elapsed }, now),
     0,
@@ -132,16 +151,16 @@ function paintTeam(now) {
     if (actor.x == null) continue
     const { child, x, left, joined, width } = actor
     const age = now - (left || joined)
-    const travel = frozen ? 0 : left ? Math.max(0, (age - 1200) / 600) : Math.max(0, 1 - age / 550)
+    const travel = frozen ? 0 : left ? Math.max(0, (age - 1200) / 600) : Math.max(0, 1 - age / 750)
     const offset = Math.round(travel * width)
     display.save()
     display.beginPath()
     display.rect(x, 0, width, 24)
     display.clip()
-    display.translate(x + offset, travel && !frozen ? -Math.round(Math.abs(Math.sin(age / 80)) * 2) : 0)
-    if (child.profile) {
-      const pose = left ? actor.outcome : child.state
-      display.drawImage(sprite({ ...child, state: pose }, now), 0, 0, width, 24, 0, 0, width, 24)
+    display.translate(x + (left ? offset : -offset), travel && !frozen ? -Math.round(Math.abs(Math.sin(age / 80)) * 2) : 0)
+    if (child.profile || parts.has(child)) {
+      const pose = left ? actor.outcome : merging && canJoin(child) ? 'merged' : parts.get(child) ?? child.state
+      drawCompact(display, { ...child, state:pose }, now, 0, 0, width)
     } else {
       display.fillStyle = pink
       display.fillRect(1, 15, 9, 8)
@@ -158,7 +177,7 @@ function paintTeam(now) {
       const px = Math.round(16 + (x - 8) * progress),
         py = 6 - Math.round(5 * Math.sin(progress * Math.PI))
       display.fillStyle = light
-      display.fillRect(px, py, 7, left ? 5 : 1)
+      display.fillRect(px, py, 7, 5)
       display.fillRect(px + 2, py + 1, 4, 2)
       display.fillStyle = left ? ink : mint
       display.fillRect(px + 1, py + 3, left ? 5 : 2, 1)
@@ -187,9 +206,11 @@ function refresh() {
   const selected = document.querySelector('[data-thread-item] [data-sidebar-row][aria-current="page"]')
   const thread = threadFor(form, 'activeThread')
   if (!settings.demo) demoStart = undefined
-  const key = location.href + '|' + thread?.id + '|' + settings.demo
-  if (key !== route) {
+  const key = location.href + '|' + thread?.id + '|' + (settings.demo ? demoChoice || 'cycle' : 'live')
+  const entering = key !== route
+  if (entering) {
     actors.clear()
+    briefingUntil = mergeUntil = 0
     until = 0
     last = 'idle'
     idleSince = now
@@ -209,7 +230,7 @@ function refresh() {
   last = next.state
   current = next
   if (now < until) current.state = 'done'
-  updateTeam(current, now)
+  updateTeam(current, now, entering)
   cue(current.state)
   if (
     !settings.idle &&
@@ -223,12 +244,14 @@ function refresh() {
     return
   }
   available = rect.width
-  let width = [...actors.values()].some((a) => a.child.profile) && !still() ? 52 : 44
-  let remaining = [...actors.values()].reduce((sum, a) => sum + (a.child.profile ? 24 : 12), 0)
-  for (const actor of actors.values()) {
+  const hasSprite = actor => actor.child.profile || parts.has(actor.child)
+  const team = [...actors.values()]
+  let width = (team.some(hasSprite) && !still()) || parts.has(current) ? 52 : 44
+  let remaining = team.reduce((sum, actor) => sum + (hasSprite(actor) ? 24 : 12), 0)
+  for (const actor of team) {
     const space = (available - 18) / (2 * settings.size) - width
-    remaining -= actor.child.profile ? 24 : 12
-    actor.width = actor.child.profile ? (!still() && space >= 52 + remaining ? 52 : 24) : 12
+    remaining -= hasSprite(actor) ? 24 : 12
+    actor.width = hasSprite(actor) ? (!still() && space >= 52 + remaining ? 52 : 24) : 12
     actor.x = space >= actor.width ? width : null
     if (actor.x !== null) width += actor.width
   }
@@ -330,10 +353,16 @@ function sidebar() {
   syncOffice(entries)
   drawOffice(still() ? 0 : now)
 }
+// Repaint the frozen pose immediately, before the animation timer is skipped.
+motion.addEventListener('change', () => {
+  refresh()
+  sidebar()
+})
 refresh()
 sidebar()
 setInterval(refresh, 180)
-setInterval(sidebar, 300)
+// Avoid sampling only even frames of the 150 ms sprite beat.
+setInterval(sidebar, 250)
 setInterval(() => {
   if (!document.hidden && !still()) paintTeam(performance.now())
 }, 80)

@@ -5,9 +5,14 @@
   spriteSheet.height = 24
   const spriteContext = spriteSheet.getContext('2d')
   const baseSprite = renderer(spriteContext)
-  const nativeStates = new Set(['idle', 'thinking', 'read', 'web', 'edit', 'command', 'reply', 'agent', 'done', 'question', 'approval'])
+  const nativeStates = new Set(['idle', 'thinking', 'read', 'edit', 'command', 'reply', 'agent', 'done', 'question'])
   const idleSequence = ['look', 'stretch', 'coffee', 'habit', 'book', 'walk', 'game', 'habit', 'look']
   const season = Math.floor((new Date().getMonth() + 1) % 12 / 3)
+
+  // Local wall time and reported run age stay independent of animation speed.
+  function nightShift(hour) {
+    return hour >= 22 ? 1 : hour < 6 ? 2 + Math.floor(hour / 3) : 0
+  }
 
   function scene(ctx, state, time, profile, detail = {}, settings = {}) {
     const { provider, model } = profile
@@ -49,6 +54,25 @@
     function parcel(x, y) {
       art(x, y, ['ggggwwwgggg','ggggwwwgggg','iiiiiiiiiii','gggggwggggg','gggggwggggg','ggggggggggg','gggiiiggggg','iiiiiiiiiii'])
     }
+    function actor(x = 0, y = 0, time = ms) {
+      spriteContext.save()
+      spriteContext.translate(x, y)
+      baseSprite('idle', time, profile)
+      spriteContext.restore()
+    }
+
+    // Keep diagonals on the pixel grid, including both endpoints.
+    function line(x, y, endX, endY, color, size = 1) {
+      const dx = endX - x, dy = endY - y
+      const steps = Math.max(1, Math.abs(dx), Math.abs(dy))
+      for (let i = 0; i <= steps; i++)
+        box(x + Math.round(dx * i / steps), y + Math.round(dy * i / steps), size, size, color)
+    }
+
+    function headphones(lift = 0) {
+      art(3, 4 - lift, ['....vvvvvvvvv....','..vvwwwwwwwwwvv..','.vv...........vv.','.v.............v.','vv.............vv','v...............v','v...............v','v...............v'])
+      for (const x of [1,17]) art(x, 11 - lift, ['.iii.','ivvvi','ivpvi','ivpvi','ivpvi','ivvvi','.iii.'])
+    }
     function sweat() {
       art(20, 3 + phase, ['.b.','.b.','bbb','bw.'])
     }
@@ -56,18 +80,27 @@
     const idleMs = still ? 0 : Math.max(0, detail.idleMs || 0)
     const mode = state === 'idle' && (detail.typing ? 'wake' : detail.idleAction ||
       (idleMs >= 45000 ? 'sleep' : idleSequence[Math.floor(idleMs / 5000)]))
-    const walking = mode === 'walk' || state === 'waiting' || (detail.waiting && state === 'thinking')
+    const walking = mode === 'walk'
     const jumping = state === 'pass' || state === 'done'
+    const deskWork = ['thinking','edit','read','reply','command'].includes(state)
+    const sleepy = deskWork ? detail.night ?? nightShift(new Date().getHours()) : 0
     spriteContext.clearRect(0, 0, spriteSheet.width, spriteSheet.height)
+    const drawing = {
+      box, art, spark, paper, parcel, smoke, tick, phase, beat, bob, ink, mint, white, light,
+      gold, red, blue, pink, violet, profile, baseSprite, ms, still, headphones, actor, line,
+    }
+    const custom = toolScene(state, drawing) || developmentScene(state, drawing)
     if (state === 'audio') {
       // Move the headset with the dancer, leaving the speakers on the floor.
       spriteContext.save()
       spriteContext.translate([1,2,3,2,1,0,0,0][phase], -[0,1,3,1][phase % 4])
       baseSprite('idle', 0, profile)
-      art(3, 4, ['....vvvvvvvvv....','..vvwwwwwwwwwvv..','.vv...........vv.','.v.............v.','vv.............vv','v...............v','v...............v','v...............v'])
-      for (const x of [1,17]) art(x, 11, ['.iii.','ivvvi','ivpvi','ivpvi','ivpvi','ivvvi','.iii.'])
+      headphones()
       spriteContext.restore()
-    } else baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile, !!detail.children?.length)
+    } else if (!custom) {
+      const pose = jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle'
+      baseSprite(pose, ms, profile, !!detail.children?.length, sleepy)
+    }
     // Follow the mouse only while resting. Relocate both pupils together,
     // preserving the original movement of each model's eyes and glasses.
     if (mode === 'look' || mode === 'sleep' || state === 'fail') {
@@ -90,7 +123,7 @@
       }
     }
 
-    if (settings.seasonal && state !== 'audio') {
+    if (settings.seasonal && !custom && !sleepy && state !== 'audio') {
       if (season === 0) art(6, 2, ['......www','...rrrr.w','..rrrrr..','.rrrrrrr.','wwwwwwwww'])
       if (season === 1) art(4, 4, ['.pp.','pggp','pggp','.pp.','..m.'])
       if (season === 2) art(5, 3, ['..ggggg..','.ggggggg.','.rrrrrrr.','ggggggggg'])
@@ -168,21 +201,6 @@
         box(36, 5 + beat, 6, 9, mint)
         art(31, 6, ['i..ii','i...i','iiiii','i....','ii...'])
         break
-      case 'review':
-        paper(25, 13)
-        paper(30, 12)
-        art(27 + phase, 10, ['.bbbbb..','bb...bb.','b.....b.','b.....b.','bb...bb.','.bbbbb..','.....bb.','......bb'])
-        break
-      case 'install':
-        parcel(25, 16)
-        art(25, 13, ['gg.......gg','.gg.....gg.','..gg...gg..'])
-        box(28, 11 - phase, 5, 5, mint)
-        box(29, 12 - phase, 3, 3, ink)
-        break
-      case 'debug':
-        art(29 + phase * 2, 15 - bob, ['.r...r.','..rrr..','rrrrrrr','.ririr.','rrrrrrr','.rrrrr.'])
-        box(20 + phase, 17, 7, 2, gold)
-        break
       case 'delete':
         art(36, 15, ['bbbbbbbbb','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bdbdbdb.','.bbbbbbb.'])
         box(24 + 2 * phase, [15,11,8,6,6,8,11,15][phase], 4, 3, white)
@@ -194,31 +212,6 @@
         }
         art(25, 3 - bob, ['..ggg','..g.g','..g..','ggg..','ggg..'])
         art(36, 1 + bob, ['..ppppp','..p...p','..p...p','..p.ppp','ppp.ppp','ppp....'])
-        break
-      case 'image':
-        for (let i = 0; i < 5; i++) {
-          box(33 - i, 14 + 2 * i, 2, 2, gold)
-          box(34 + i, 14 + 2 * i, 2, 2, gold)
-        }
-        box(26, 6, 16, 12, white)
-        box(27, 7, 14, 7, blue)
-        box(37, 8, 3, 3, gold)
-        box(27, 14, 14, 3, mint)
-        box(29, 9 + phase, 2, 6, pink)
-        break
-      case 'compact':
-        for (let i = 0; i < 3; i++) paper(25 + 4 * i, 1 + phase * 2)
-        box(25, 12, 16, 2, gold)
-        box(25, 14, 16, 9, '#a45539')
-        for (const x of [28, 36]) box(x, 13, 2, 10, gold)
-        box(31, 16, 3, 2, white)
-        break
-      case 'limit':
-        for (let i = 0; i < 5; i++) {
-          box(27 + i, 7 + i, 10 - i*2, 1, i >= phase ? gold : ink)
-          box(27 + i, 16 - i, 10 - i*2, 1, i < phase ? gold : ink)
-        }
-        for (const y of [5,17]) box(26, y, 12, 2, light)
         break
       case 'offline':
         box(18, 19, 10, 2, violet)
@@ -234,18 +227,31 @@
         break
     }
 
-    // The context indicator stays outside the tool monitor.
+    if (sleepy) {
+      art(42, 3, ['..gggg..','.gggggg.','gggggggg','wwwgwwww','...d....','...d....','...d....','..ddd...'])
+      if (sleepy >= 2 && tick % 18 < 6) art(22, 5 - bob, ['bbb','..b','.b.','b..','bbb'])
+    }
+    // Leave the active tool visible as the desk fills up.
+
     const load = detail.context
-    const busy = !mode && !jumping && !['question','approval','compact'].includes(state)
+    const busy = !mode && !jumping && !['question','approval','compact','error','limit','offline','fail','ciFail','merged','deployed'].includes(state)
+    if (busy && detail.startedAt) {
+      const cups = Math.min(3, Math.floor((Date.now() - detail.startedAt) / 300000))
+      for (let i = 0; i < cups; i++)
+        art(45 - 7 * i, 19, ['wwww..','wggwww','wwww.w','wwwww.','iiii..'])
+    }
     if (busy && load != null) {
-      if (load >= 90) {
-        paper(0, 14)
-        for (let i = 0; i < 3; i++) paper(44 - i, 14 - i * 2 + beat)
+      if (load >= 80) {
+        const layers = 1 + Math.floor((Math.min(load, 100) - 80) / 4)
+        for (let i = 0; i < layers; i++) {
+          const x = i % 2
+          art(x, 21 - i * 3, ['wwwwwwwwww','bbbbbbbbbw','dddddddddd'])
+          if (i >= 2) art(11 - x, 27 - i * 3, ['wwwwwwwww','wwwwwwwww','ddddddddd'])
+        }
       } else if (load >= 75) sweat()
-      else if (load >= 50 && tick % 26 < 8 && state !== 'agent') cup(42, 17)
       else if (load < 25 && phase < 3) spark(3, 3 + beat, mint)
     }
-    if (busy && !walking && state !== 'agent' && tick % 36 >= 30) {
+    if (busy && !custom && !walking && state !== 'agent' && tick % 36 >= 30) {
       if (provider === 'local') {
         box(5, 16, 13, 1, violet)
         if (state === 'command') smoke(7, 9)
@@ -272,7 +278,6 @@
         ctx.scale(-1, 1)
       }
     } else if (mode === 'wake') ctx.translate(0, -bob)
-    else if (state === 'debug') ctx.translate(Math.floor(phase / 3), 0)
     else if (state === 'fail' && !still) ctx.translate(beat, 0)
     ctx.drawImage(spriteSheet, 0, 0)
     ctx.restore()

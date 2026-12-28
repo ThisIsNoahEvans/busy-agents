@@ -1,7 +1,7 @@
   // Adapt local T3 projection data to display-only primitives. No transcript,
   // command, tool output or provider response is retained in the display model.
   function projectionFor(form, thread) {
-    if (!thread?.id || Array.isArray(thread.turnItems)) return thread
+    if (!thread?.id || thread.turnItems?.length || thread.visibleTurnItems?.length) return thread
     let runs
     for (let node = currentFiber(form); node; node = node.return) {
       const props = node.memoizedProps
@@ -9,7 +9,7 @@
       for (const slots of node.updateQueue?.memoCache?.data ?? []) {
         if (!Array.isArray(slots)) continue
         for (const value of slots) {
-          if (!Array.isArray(value?.subagents)) continue
+          if (!Array.isArray(value?.subagents) && !Array.isArray(value?.turnItems) && !Array.isArray(value?.visibleTurnItems)) continue
           if (value.thread?.id === thread.id || (runs?.length && value.runs === runs)) return value
         }
       }
@@ -36,55 +36,153 @@
     }
   }
 
-  // Mask filenames before matching verbs so test.wav doesn't start a test run.
-  const audioPath = /(?<!\S)\S*\.(?:wav|wave|mp3|m4a|aac|flac|ogg|oga|opus|aiff?|caf|wma|weba|mid|midi)(?=$|[\s"'\x60?#,;:)\]}])/gi
-  function audioFile(value) {
-    return typeof value === 'string' && value.slice(0, 512).search(audioPath) !== -1
+  const fileTypes = [
+    [/\.(?:wav|wave|mp3|m4a|aac|flac|ogg|oga|opus|aiff?|caf|wma|weba|mid|midi)$/i, 'audio'],
+    [/\.(?:mp4|m4v|mov|mkv|avi|webm|wmv|mpeg|mpg|flv)$/i, 'video'],
+    [/\.pdf$/i, 'pdf'],
+    [/\.(?:xlsx?|xlsm|ods|csv|tsv|numbers)$/i, 'spreadsheet'],
+    [/\.(?:sql|sqlite3?|db|duckdb)$/i, 'database'],
+    [/\.(?:zip|7z|rar|tar|tgz|gz|bz2|xz|zst|tbz2|txz)$/i, 'archive'],
+    [/\.(?:eml|mbox|msg)$/i, 'email'],
+    [/\.ics$/i, 'calendar'],
+    [/\.(?:pem|p12|pfx|kdbx)$|(?:^|[/\\])\.env(?:\.[\w-]+)*$/i, 'auth'],
+    [/\.(?:jpe?g|png|webp|gif|avif|heic|tiff?|bmp)$/i, 'image'],
+  ]
+  function fileState(value) {
+    if (typeof value !== 'string') return
+    const path = value.slice(0, 512).split(/[?#]/, 1)[0]
+    return fileTypes.find(([pattern]) => pattern.test(path))?.[1]
   }
 
-  function classifyTool(value, item = {}) {
-    const label = String(value || '').slice(0, 512).replace(audioPath, ' audio file').replaceAll('_', ' ')
+  // Match specific actions before their broader categories (e.g. a device
+  // screenshot, gcloud auth, a PR review). Labels never establish success.
+  const activityPatterns = [
+    [/\b(git\s+(?:-\S+\s+)*commit|committing)\b/i, 'commit'],
+    [/\b(git\s+(?:-\S+\s+)*push|pushing)\b/i, 'push'],
+    [/\b(git (?:-\S+ (?:[^-\s]\S* )?)*merge|gh pr merge|(?:pr|pull request) merge|merge (?:a |the )?(?:pr|pull request|branch)|merging)\b/i, 'merge'],
+    [/\b(review|reviewing|git diff)\b/i, 'review'],
+    [/\b(gh pr|pull requests?|opening pr)\b/i, 'pr'],
+    [/\b(install|installing|npm (?:ci|i)|(?:yarn|pnpm|bun|uv) add)\b/i, 'install'],
+    [/\b(debug|debugging|lldb|gdb|pdb|bug[ -]?fix(?:es|ing)?|fix(?:ing)? (?:a |the )?bugs?)\b/i, 'debug'],
+    [/\b(rm|rmdir|unlink|delete|deleting|remove-item)\b/i, 'delete'],
+    [/\b(screen[ -]?shots?|screen[ -]?capture|capture screen|screencap)\b/i, 'screenshot'],
+    [/\b(device (?:list|open|close)|agent-device|simctl|adb|simulator|emulator|ios device|android device)\b/i, 'device'],
+    [/\b(browser|playwright|puppeteer|selenium|cua repl|preview (?:act|close|dialog|evaluate|list|navigate|open|recording|resize|set appearance|snapshot|status|wait for))\b/i, 'browser'],
+    [/\b(imagegen|image gen|generate image|generating (?:an )?image|image generation)\b/i, 'image'],
+    [/\b(compact|compacting|compaction)\b/i, 'compact'],
+    [/\b(thread wait|wait agent|waiting (?:on|for) (?:an? |the )?(?:agent|helper|subagent))\b/i, 'waiting'],
+    [/\b(subagents?|delegating|delegated|spawn agent|delegate task)\b/i, 'agent'],
+    [/\b(browsing|web search|websearch|webfetch|web fetch|web run|fetching|research(?:ing)?|literature search)\b/i, 'web'],
+    [/\b(speech|tts|speak|speaking|espeak|say|voice[ -]?over|narration)\b/i, 'speech'],
+    [/\b(auth|authenticate|authenticating|authentication|oauth2?|log[ -]?in|sign[ -]?in|secrets?|credentials?|passwords?|1password|keychain)\b/i, 'auth'],
+    [/\b(deploy|deploying|deployment|deployed|kubectl apply|terraform apply|helm upgrade|vercel --prod)\b/i, 'deploy'],
+    [/\b(build|building|compile|compiling|xcodebuild|gradlew?|cmake|make|webpack|tsc)\b/i, 'build'],
+    [/\b(database|sql|sqlite3?|postgres(?:ql)?|psql|mysql|mongo(?:sh|db)?|redis-cli|firestore|prisma|supabase)\b/i, 'database'],
+    [/\b(cloud|gcloud|gsutil|aws|azure|az|firebase|kubectl|terraform|kubernetes)\b/i, 'cloud'],
+    [/\b(calendars?|gcal|schedule (?:a )?(?:meeting|event))\b/i, 'calendar'],
+    [/\b(e-?mails?|gmail|outlook|mail|inbox|smtp)\b/i, 'email'],
+    [/\b(archive|archiving|compress(?:ing|ion)?|decompress(?:ing)?|extract archive|zip|unzip|tar|gzip|gunzip|7z|bzip2|xz|zstd)\b/i, 'archive'],
+    [/\b(translat(?:e|ing|ion|ions)|deepl)\b/i, 'translate'],
+    [/\b(math|mathematics|calculat(?:e|ing|ions?|or)|sympy|wolfram|solving equations?)\b/i, 'math'],
+    [/\b(spreadsheets?|excel|workbooks?|google sheets|sheets|xlsx|csv)\b/i, 'spreadsheet'],
+    [/\b(pdf|pdftotext|pdfinfo|pdftoppm|qpdf|pypdf)\b/i, 'pdf'],
+    [/\b(audiogen|(?:generate|extend|get)[- ]audio|generating audio|audio files?|sound files?|afplay|aplay|ffplay|sox)\b/i, 'audio'],
+  ]
+
+  function classifyTool(value, item = {}, file) {
+    // Remove paths before splitting MCP names. A filename like ci/test_deploy.js
+    // must not imply a test, CI run or deployment. For conversions prefer the
+    // last file (ffmpeg -i take.mov mix.flac is audio extraction).
+    const label = String(value || '').slice(0, 512)
+      .replace(/"[^"]*"|'[^']*'|[^\s"'\x60,;:()\[\]{}|&]+/g, token => {
+        const path = token.replace(/^["']|["']$/g, '')
+        if (!/[/\\]|\.[\w-]+(?:[?#].*)?$/.test(path)) return token
+        file = fileState(path) ?? file
+        return ''
+      })
+      .replace(/_+/g, ' ').replace(/\s+/g, ' ')
     const failed = item.status === 'failed' || item.outputIndicatesFailure || (Number.isInteger(item.exitCode) && item.exitCode !== 0)
+    if (/\b(rate limit|usage limit|rate limited)\b/i.test(label)) return 'limit'
+    if (/\b(disconnected|offline|reconnecting)\b/i.test(label)) return 'offline'
+    if (/\b(merge conflicts?|conflicted files?|resolving conflicts?|git mergetool|diff-filter=U)\b/i.test(label)) return 'conflict'
+    if (!failed && (item.status === 'retrying' || /\b(retry|retrying|retries|rerun|rerunning|re-run|trying again)\b/i.test(label))) return 'retry'
+    if (/\b(ci|github actions|gh run|gh pr checks|watch pull request|(?:pipeline|checks?) (?:running|failed|pending)|failed checks?)\b/i.test(label.replace(/(?:\bnpm |--)ci\b/gi, ''))) {
+      if (item.exitCode === 8 && /\bgh pr checks\b/i.test(label)) return 'ci'
+      const checks = item.result?.structuredContent?.checks ?? item.output?.structuredContent?.checks
+      return checks?.failed?.length || failed || /\b(fail(?:ed|ing|ure)?|broken|red)\b/i.test(label) ? 'ciFail' : 'ci'
+    }
     if (/\b(test|tests|testing|pytest|vitest|jest|xctest|playwright test|unittest|rspec|ctest|testng)\b/i.test(label)) {
       if (failed || /\btests? failed\b/i.test(label)) return 'fail'
       if (item.exitCode === 0 || item.status === 'completed' || /\btests? passed\b/i.test(label)) return 'pass'
       return 'test'
     }
     if (failed) return 'error'
-    for (const [pattern, state] of [
-      [/\b(git\s+(?:-\S+\s+)*commit|committing)\b/i, 'commit'],
-      [/\b(git\s+(?:-\S+\s+)*push|pushing)\b/i, 'push'],
-      [/\b(review|reviewing|git diff)\b/i, 'review'],
-      [/\b(gh pr|pull request|opening pr)\b/i, 'pr'],
-      [/\b(install|installing|npm ci|yarn add|pnpm add|bun add)\b/i, 'install'],
-      [/\b(debug|debugging|lldb|gdb|pdb)\b/i, 'debug'],
-      [/\b(rm|rmdir|unlink|delete|deleting|remove-item)\b/i, 'delete'],
-      [/\b(imagegen|image gen|generate image|generating (?:an )?image|image generation)\b/i, 'image'],
-      [/\b(compact|compacting|compaction)\b/i, 'compact'],
-      [/\b(rate limit|usage limit|rate limited)\b/i, 'limit'],
-      [/\b(disconnected|offline|reconnecting)\b/i, 'offline'],
-      [/\b(subagents?|delegating|delegated|spawn agent|delegate task)\b/i, 'agent'],
-      [/\b(browsing|web search|websearch|webfetch|fetching)\b/i, 'web'],
-      [/\b(audiogen|generate[- ]audio|generating audio|audio files?|sound files?|afplay|aplay|ffplay|sox)\b/i, 'audio'],
-      [/\b(read|reading|searching|exploring|grep|glob|rg|cat)\b/i, 'read'],
-      [/\b(edit|editing|write|writing|patch|creating)\b/i, 'edit'],
-      [/\b(command|running|bash|shell|terminal)\b/i, 'command'],
-    ]) if (pattern.test(label)) return state
+    for (const [pattern, state] of activityPatterns) if (pattern.test(label)) return state
+    if (file) return file
+    if (/\b(video|ffmpeg|ffprobe|handbrakecli|transcod(?:e|ing))\b/i.test(label)) return 'video'
+    if (/\b(read|reading|searching|exploring|grep|glob|rg|cat)\b/i.test(label)) return 'read'
+    if (/\b(edit|editing|write|writing|patch|creating)\b/i.test(label)) return 'edit'
+    if (/\b(command|running|bash|shell|terminal)\b/i.test(label)) return 'command'
+  }
+
+  // A successful call can still mean "queued". Only use terminal result
+  // fields or a successful, direct CLI invocation. Never infer an outcome
+  // from a work label, description, transcript or free-form tool output.
+  const recentActivityMs = 2000
+  function outcome(state, item, command) {
+    if (state !== 'merge' && state !== 'deploy') return state
+    const completedAt = timestamp(item.completedAt)
+    const age = Date.now() - completedAt
+    if (!completedAt || age < 0 || age > recentActivityMs) return state
+    if (item.status && !['completed', 'succeeded'].includes(item.status)) return state
+    const result = item.result?.structuredContent ?? item.output?.structuredContent ?? item.structuredContent ?? item.result ?? item.output
+    if (item.result?.isError || item.output?.isError || result?.success === false) return state
+    if (state === 'merge' && (result?.merged === false || (result?.state && result.state !== 'merged'))) return state
+    if (state === 'deploy' && (result?.deployed === false || (result?.status && result.status !== 'succeeded'))) return state
+    if (typeof command === 'string' && command) {
+      if (item.exitCode !== 0 || command.length > 512 || /[;&|<>\n\r\x60$\\]/.test(command)) return state
+      if (/--(?:auto|disable-auto|queue|async|no-wait|dry-run|preview|help|version|if-present)\b|\s-h\b/i.test(command)) return state
+      const cmd = command.trim().replace(/\s+/g, ' ')
+      if (state === 'merge' && /^gh pr merge(?: |$)/.test(cmd)) return 'merged'
+      if (state === 'deploy' && /^(?:npx )?(?:firebase deploy|gcloud (?:run|app|functions) deploy|(?:npm|pnpm|yarn|bun) (?:run )?deploy|wrangler deploy|vercel (?:deploy|--prod)|fly(?:ctl)? deploy)(?: |$)/.test(cmd)) return 'deployed'
+    }
+    const name = item.toolName ?? item.tool ?? ''
+    if (state === 'merge' && /(?:^|[._])(?:pull_request_merge|merge_pull_request|merge_pr)$/i.test(name) &&
+        (result?.state === 'merged' || result?.merged === true)) return 'merged'
+    if (state === 'deploy' && /(?:^|[._])deploy(?:$|_)/i.test(name) &&
+        (result?.status === 'succeeded' || result?.deployed === true)) return 'deployed'
+    return state
   }
 
   function itemState(item) {
     if (!item) return
     switch (item.type) {
-      case 'command_execution': return classifyTool(item.input || item.description, item) ?? 'command'
-      case 'dynamic_tool': {
+      case 'command_execution': {
         const input = item.input
-        const path = input?.path ?? input?.file_path ?? input?.filePath ?? input
-        return classifyTool([item.toolName, item.title, audioFile(path) ? 'audio file' : ''].join(' '), item)
+        const command = input?.cmd ?? input?.command ?? item.command ?? (typeof input === 'string' && input)
+        return outcome(classifyTool(command || item.description, item) ?? 'command', item, command)
       }
-      case 'file_change':
+      case 'mcp_tool_call':
+      case 'dynamic_tool': {
+        const input = item.input ?? item.arguments
+        const name = String(item.toolName ?? item.tool ?? '').replaceAll('.', ' ')
+        const path = input?.path ?? input?.file_path ?? input?.filePath ?? input?.filename ?? input
+        const command = /(?:^|[\s_])(?:bash|shell|exec_command|run_command)$/i.test(name) ? input?.cmd ?? input?.command : ''
+        const speech = /sound.*(?:extend|generate).audio/i.test(name) && (input?.voice_id || input?.voiceId)
+        const capture = /preview_snapshot$/i.test(name) && (input?.save || input?.includeImage)
+        const state = classifyTool([item.server, name, item.title, command, speech ? 'speech' : '', capture ? 'screenshot' : ''].join(' '), item, fileState(path))
+        return outcome(state, item, command)
+      }
+      case 'file_change': {
         if (item.operation === 'delete') return 'delete'
-        return audioFile(item.fileName) || item.changes?.some(change => audioFile(change.path)) ? 'audio' : 'edit'
-      case 'file_search': return audioFile(item.pattern) ? 'audio' : 'read'
+        let state = fileState(item.fileName)
+        for (const change of item.changes ?? []) {
+          if (state) break
+          state = fileState(change.path)
+        }
+        return state ?? 'edit'
+      }
+      case 'file_search': return fileState(item.pattern) ?? 'read'
       case 'web_search': return 'web'
       case 'subagent': return 'agent'
       case 'compaction':
@@ -94,18 +192,26 @@
     }
   }
 
-  function projectedState(projection, thread) {
-    const items = projection?.turnItems ?? projection?.visibleTurnItems
+  function projectedState(projection, thread, idle = false) {
+    const items = projection?.turnItems?.length ? projection.turnItems : projection?.visibleTurnItems
     if (!Array.isArray(items)) return
     const runId = thread?.activeRunId ?? thread?.latestRunId
+    let fallback
     for (let i = items.length - 1; i >= Math.max(0, items.length - 12); i--) {
       const item = items[i]?.item ?? items[i]
       if (!item || (runId && item.runId && runId !== item.runId)) continue
-      if (item.type === 'user_message') return
-      if (item.completedAt && Date.now() - timestamp(item.completedAt) > 2000) return 'thinking'
+      if (item.type === 'user_message') break
+      if (item.completedAt && Date.now() - timestamp(item.completedAt) > recentActivityMs)
+        return fallback ?? (idle ? undefined : 'thinking')
       const state = itemState(item)
-      if (state) return state
+      // A reply can start in the same update as the tool's result. Preserve
+      // that brief success pose, without replaying older tools over a reply.
+      if (state === 'deployed' || state === 'merged') return state
+      if (state === 'thinking' || state === 'reply') {
+        if (!idle) fallback ??= state
+      } else if (state) return fallback ?? (idle ? undefined : state)
     }
+    return fallback
   }
 
   function shellState(thread, fallback) {
@@ -171,7 +277,8 @@
 
   function signals(form, anchor, thread, selected) {
     const sidebarThread = selected && threadFor(selected, 'thread')
-    const same = !thread?.id || !sidebarThread?.id || thread.id === sidebarThread.id
+    const same = (!thread?.id || !sidebarThread?.id || thread.id === sidebarThread.id) &&
+      (!thread?.environmentId || !sidebarThread?.environmentId || thread.environmentId === sidebarThread.environmentId)
     thread ??= sidebarThread
     const projection = projectionFor(form, thread)
     const count = Math.max(runningCount(thread), same ? runningCount(sidebarThread, selected) : 0)
@@ -179,13 +286,15 @@
     const providers = projection?.providerThreads
     const provider = providers?.find(p => p.id === providerId) ?? (providers?.length === 1 ? providers[0] : undefined)
     const team = childSignals(projection, thread, count)
-    let state = shellState(same ? sidebarThread ?? thread : thread, activity(form, anchor))
-    if (!['question','approval','idle','error','offline','limit','waiting'].includes(state)) {
-      if (navigator.onLine === false) state = 'offline'
+    let state = shellState(thread, activity(form, anchor))
+    if (same && sidebarThread && sidebarThread !== thread) state = shellState(sidebarThread, state)
+    if (!['question','approval','error','offline','limit','waiting'].includes(state)) {
+      if (navigator.onLine === false) state = state === 'idle' ? 'idle' : 'offline'
       else {
-        const projected = projectedState(projection, thread)
+        const source = same && !projection?.turnItems?.length && !projection?.visibleTurnItems?.length ? sidebarThread : projection
+        const projected = projectedState(source, thread, state === 'idle')
         if (projected) state = projected
-        else if (state !== 'reply') {
+        else if (state !== 'reply' && state !== 'idle') {
           const row = document.querySelectorAll('[data-timeline-row-kind]:not([data-timeline-row-kind="working"])')
           const lastRow = row[row.length - 1]
           if (lastRow?.dataset.timelineRowKind === 'context-compaction') state = 'compact'
@@ -209,10 +318,10 @@
       : /^waiting$/i.test(status) ? 'waiting' : rowState(row, title)
     let state = shellState(thread, visible)
     const count = runningCount(thread, row)
-    if (state === 'thinking') state = projectedState(thread, thread) ?? state
+    if (state === 'thinking' || state === 'idle') state = projectedState(thread, thread, state === 'idle') ?? state
     if (state === 'idle' && count) state = 'agent'
     return { state, profile:rowProfile(thread), ...usageFor(thread),
-      children: count ? childSignals(thread, thread, count).children : [] }
+      children: count || thread?.subagents?.length ? childSignals(thread, thread, count).children : [] }
   }
 
   function openChild(child) {

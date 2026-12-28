@@ -25,6 +25,17 @@ You’ll need Git, Node.js 22.12 or later with npm, and the T3 Code desktop app.
 - **In Working**, hover over a desk to see the project’s threads. Select one to open it.
 - **In Settings**, change the avatars, animation speed and sound, or turn off the office.
 
+### Spotting activities
+
+Open **Settings → Demo scene** and choose an activity, then **Start demo**. Try **Audio band**, **Briefing the team** or **Night shift**. Choose **Cycle through all** to see the full set. The demo runs locally without calling any tools.
+
+Agents use different props for browser and device work, screenshots, files, media, research, email, calendars, calculations and translation. Watch for the hard hat during builds, the jammed conveyor when CI fails and the net when an agent hunts a bug. An agent waiting for approval holds out a clipboard.
+
+- Linked agents on the same floor pass papers. Two or more agents working on audio play different instruments. The band is silent.
+- Successful PR merges get a team celebration. A successful deployment sends a rocket across the office window. These depend on recent tool results. A direct CLI command that reports success can still be queued by the server.
+- Desks collect a cup every five minutes, up to three, when T3 provides the start time. Papers pile up from 80% context usage. Night shifts run from 22:00 to 06:00 local time.
+- **Reduce motion** and the system motion preference freeze the sprites. Click the agent for its activity in words.
+
 Busy Agents reads activity locally. It makes no extra network requests and stores preferences only. Activity is approximate and can be affected by changes to T3 Code.
 
 ## Updates and removal

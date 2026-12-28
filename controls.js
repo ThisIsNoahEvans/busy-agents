@@ -47,6 +47,26 @@
     } catch { /* A muted or unavailable audio device must not stop rendering. */ }
   }
 
+  // The demo and both inspectors use the same names for tool states.
+  const activityNames = {
+    idle:'Idle', thinking:'Thinking', read:'Reading', edit:'Editing', command:'Running a command',
+    reply:'Replying', agent:'Delegating', done:'Complete', question:'Awaiting an answer',
+    approval:'Awaiting approval', waiting:'Waiting for an agent', test:'Testing', pass:'Tests passed',
+    fail:'Tests failed', commit:'Committing', push:'Pushing', pr:'Pull request', review:'Reviewing code',
+    conflict:'Merge conflict', merge:'Merging', merged:'Pull request merged', ci:'Running CI',
+    ciFail:'CI failed', debug:'Debugging', retry:'Retrying', delete:'Deleting', install:'Installing packages',
+    build:'Building', deploy:'Deploying', deployed:'Deployment complete', cloud:'Cloud operations',
+    browser:'Using a browser', device:'Testing on a device', screenshot:'Taking a screenshot',
+    web:'Researching the web', pdf:'Reading a PDF', spreadsheet:'Working with spreadsheets',
+    database:'Querying a database', auth:'Authenticating', email:'Working with email',
+    calendar:'Checking the calendar', archive:'Working with archives', translate:'Translating',
+    math:'Calculating', image:'Generating an image', video:'Processing video', speech:'Generating speech',
+    audio:'Listening to audio', compact:'Compacting context', limit:'Rate limited', offline:'Offline',
+    error:'Error', briefing:'Briefing the team', band:'Audio band', night:'Night shift',
+    overtime:'Long-running task', paperwork:'Nearly full context',
+  }
+  const activityLabel = state => activityNames[state] ?? state.charAt(0).toUpperCase() + state.slice(1)
+  let demoChoice = ''
   let controls
   function showDetails(element, detail) {
     if (controls) {
@@ -166,6 +186,11 @@
           else settings.assignments[provider] = value
         })
       }
+      const scenes = Object.fromEntries(showcase.map(key => [key, activityLabel(key)]))
+      choose(content, 'Demo scene', { '': 'Cycle through all', ...scenes }, demoChoice, value => {
+        demoChoice = value
+        demoStart = undefined
+      })
       make('small', content, 'Open settings with Ctrl or ⌘ + Shift + comma.')
       if (detail) button(footer, 'Back', overview)
       button(footer, settings.demo ? 'Stop demo' : 'Start demo', () => {
@@ -177,11 +202,6 @@
 
     const titleCase = value => value ? value[0].toUpperCase() + value.slice(1) : ''
     const nameFor = profile => [avatars[profile?.provider], profile?.model !== 'standard' && titleCase(profile?.model)].filter(Boolean).join(' ') || 'Helper'
-    const activityLabel = state => ({
-      audio:'Listening to audio', read:'Reading', edit:'Editing', command:'Running a command', question:'Awaiting an answer',
-      approval:'Awaiting approval', compact:'Compacting context', agent:'Delegating', web:'Browsing',
-      reply:'Replying', done:'Complete', pr:'Pull request', limit:'Rate limited', test:'Testing'
-    })[state] || titleCase(state)
     function overview() {
       heading.textContent = settings.demo ? 'Busy Agents demo' : 'Busy Agents'
       content.replaceChildren()
@@ -192,7 +212,7 @@
       function update() {
         const data = typeof detail === 'function' ? detail() : detail
         if (!data) return close()
-        const fields = {Provider:avatars[data.profile?.provider], Model:data.modelName || nameFor(data.profile), Effort:titleCase(data.profile?.effort), Activity:activityLabel(data.state)}
+        const fields = {Provider:avatars[data.profile?.provider], Model:data.modelName || nameFor(data.profile), Effort:titleCase(data.profile?.effort), Activity:activityLabel(data.demoName ?? data.state)}
         if (Number.isFinite(data.startedAt) && data.startedAt > 0) {
           const seconds = Math.max(0, Math.floor((Date.now() - data.startedAt) / 1000))
           fields.Elapsed = Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's'

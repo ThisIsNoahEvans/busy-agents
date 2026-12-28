@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
+import { verifyScenes } from './scenes.test.mjs'
 import { discover } from './source.mjs'
 const out = mkdtempSync(join(tmpdir(), 'busy-agents-'))
 const build = src => execFileSync(process.execPath, ['build.mjs', src, out], {stdio:'pipe'})
@@ -26,7 +27,9 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error))
   await page.setContent('<div data-timeline-row-kind="work">Last output line</div><main data-chat-composer-stack><section style="overflow:hidden;display:flow-root;position:relative;z-index:20;background:black;backdrop-filter:blur(8px)"><form data-chat-composer-form><button></button></form></section></main>')
-  await page.addScriptTag({path:join(out, original.match(/src="\/(busy-\w+.js)"/)[1])})
+  const bundle = join(out, original.match(/src="\/(busy-\w+.js)"/)[1])
+  await verifyScenes(browser, readFileSync(bundle, 'utf8'))
+  await page.addScriptTag({path:bundle})
   const wait = state => page.waitForSelector('[data-busy-agents="'+state+'"]', {timeout:2500})
   await wait('idle')
   const output = await page.locator('div').boundingBox()
@@ -95,15 +98,21 @@ try {
   const frame = () => dancer.evaluate(c => c.toDataURL())
   const firstFrame = await frame()
   await page.waitForFunction(previous => document.querySelector('[data-busy-agents]').toDataURL() !== previous, firstFrame, {timeout:2000})
+  // Listen after the renderer so that the reduced-motion repaint has finished.
+  await page.evaluate(() => {
+    window.frozenFrame = new Promise(resolve => {
+      matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+        requestAnimationFrame(() => resolve())
+      }, {once:true})
+    })
+  })
   await page.emulateMedia({reducedMotion:'reduce'})
-  await page.waitForFunction(() => {
-    const ctx = document.querySelector('[data-busy-agents]').getContext('2d')
-    return [3, 33, 45].every(x => ctx.getImageData(x, 14, 1, 1).data[3] === 255)
-  }, null, {timeout:2000})
+  await page.evaluate(() => window.frozenFrame)
   const frozen = await frame()
   await page.waitForTimeout(400)
-  assert.equal(await frame(), frozen)
+  assert.ok(await frame() === frozen, 'Audio animation continued under reduced motion')
   await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.waitForFunction(previous => document.querySelector('[data-busy-agents]').toDataURL() !== previous, frozen, {timeout:2000})
   await timeline.evaluate(row => row.textContent = 'Reading clips/hello.wav.json')
   await wait('read')
   await timeline.evaluate(row => row.dataset.messageRole = 'user')
@@ -312,8 +321,16 @@ try {
   const panel = page.locator('[data-busy-controls]')
   await panel.getByText('Settings',{exact:true}).click({timeout:2000})
   await panel.getByLabel('Skin').selectOption('pastel')
+  await panel.getByLabel('Demo scene').selectOption('screenshot')
   await panel.getByText('Start demo').click()
+  await wait('screenshot')
+  await petCanvas.click()
+  await panel.getByText('Taking a screenshot', {exact:true}).waitFor({timeout:2000})
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Control+Shift+Comma')
+  await panel.getByLabel('Demo scene').selectOption('band')
+  await wait('audio')
+  await page.waitForFunction(() => document.querySelector('[data-busy-agents]').width === 156, null, {timeout:2000})
   await panel.getByText('Stop demo').click({timeout:2000})
   await page.waitForFunction(() => !document.querySelector('[data-busy-controls]'))
   await page.locator('form').evaluate(form => {
@@ -327,6 +344,11 @@ try {
   await page.locator('form').evaluate(form => form.__reactFiber$test.memoizedProps.activeThread.turnItems[0].exitCode=0)
   await wait('pass')
   for (const [item, state] of [
+    [{type:'dynamic_tool',toolName:'mcp__t3_code__preview_act'}, 'browser'],
+    [{type:'dynamic_tool',toolName:'mcp__t3_code__device_screenshot'}, 'screenshot'],
+    [{type:'dynamic_tool',toolName:'mcp__t3_code__device_open'}, 'device'],
+    [{type:'command_execution',input:'gh pr checks',exitCode:1}, 'ciFail'],
+    [{type:'command_execution',input:'firebase deploy --dry-run',exitCode:0}, 'deploy'],
     [{type:'command_execution',input:'ffmpeg -i take.mov mix.flac'}, 'audio'],
     [{type:'command_execution',input:'afplay mix.wav',exitCode:1}, 'error'],
     [{type:'dynamic_tool',toolName:'sound__generate_audio'}, 'audio'],
@@ -340,6 +362,15 @@ try {
     }, item)
     await wait(state)
   }
+  await page.locator('form').evaluate(form => {
+    form.__reactFiber$test.memoizedProps.activeThread.turnItems = [
+      {type:'dynamic_tool', toolName:'mcp__t3_code__pull_request_merge', status:'completed',
+        completedAt:Date.now(), result:{structuredContent:{state:'merged'}}},
+      {type:'reasoning'},
+    ]
+  })
+  await wait('merged')
+  await wait('thinking')
   assert.deepEqual(errors, [])
   console.log('Build, fallback and companion states passed')
 } finally {
