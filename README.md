@@ -45,6 +45,8 @@ Busy Agents reads activity locally, adds no telemetry and saves only display pre
 
 ## Try the demo
 
+[Browse every animation](docs/animations.md) or [watch the full GIF](docs/images/animations/all.gif).
+
 Press <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>,</kbd> on macOS or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>,</kbd> on Linux. Choose **Demo scene → Audio band**, then **Start demo**.
 
 <p align="center">
