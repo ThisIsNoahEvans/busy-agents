@@ -7,7 +7,7 @@ const host = '127.0.0.1'
 const agents = { claude: 'Claude Code', antigravity: 'Antigravity', gemini: 'Gemini CLI', codex: 'Codex' }
 
 function classifier() {
-  return new Function(read('actions.js') + '\n' + read('signals.js') + '\nreturn {itemState, activityTitles}')()
+  return new Function(read('actions.js') + '\n' + read('signals.js') + '\nreturn {itemState, activityNames}')()
 }
 
 // Keep the hook passive even when the viewer isn't running. Only transmit
@@ -22,9 +22,9 @@ export async function hook(agent, input, port) {
   }
   if (bytes > 1024 * 1024) return
   const event = JSON.parse(Buffer.concat(chunks).toString())
-  const { itemState, activityTitles } = classifier()
+  const { itemState, activityNames } = classifier()
   const state = itemState(event)
-  if (!state || !knownStates(activityTitles).has(state)) return
+  if (!state || !Object.hasOwn(activityNames, state)) return
   await new Promise(resolve => {
     const req = request({
       host, port, method: 'POST', path: '/activity', agent: false,
@@ -33,13 +33,6 @@ export async function hook(agent, input, port) {
     }, response => response.resume())
     req.on('error', resolve).on('close', resolve).end()
   })
-}
-
-function knownStates(activityTitles) {
-  // Load the same labels as the inspector, without browser preferences or shortcuts.
-  const names = new Function('window', 'localStorage', 'activityTitles',
-    read('controls.js') + '\nreturn activityNames')({ addEventListener() {} }, { getItem() {} }, activityTitles)
-  return new Set([...Object.keys(names), ...Object.keys(activityTitles)])
 }
 
 function viewer(agents) {
@@ -80,16 +73,16 @@ function viewer(agents) {
     for (const { id, ctx, profile, label } of tiles) {
       const event = current[id]
       const state = event?.state ?? 'idle'
-      const text = activityTitles[state] ?? activityLabel(state)
+      const text = activityLabel(state)
       if (label.textContent !== text) label.textContent = text
       ctx.clearRect(0, 0, 52, 24)
-      scene(ctx, state, performance.now() * settings.speed, profile, {}, settings)
+      scene(ctx, state, performance.now(), profile)
     }
   }, 100)
 }
 
 export function browserScript() {
-  const parts = ['actions', 'signals', 'tools', 'development', 'craft', 'field', 'studio', 'sprites', 'controls']
+  const parts = ['actions', 'signals', 'tools', 'development', 'craft', 'field', 'studio', 'sprites']
   const modules = parts.map(name => read(name + '.js')).join('\n')
   return read('companion.js').replace(/\}\)\(\)\s*$/, () =>
     modules + '\n;(' + viewer.toString() + ')(' + JSON.stringify(agents) + ')\n})()')
@@ -110,7 +103,7 @@ span{color:#83f1cf}footer{margin-top:20px;color:#cdcbe2}
 
 export function serve(port) {
   const script = browserScript()
-  const states = knownStates(classifier().activityTitles)
+  const states = new Set(Object.keys(classifier().activityNames))
   const latest = new Map()
   const server = createServer((req, res) => {
     function send(code, body, type = 'text/plain') {

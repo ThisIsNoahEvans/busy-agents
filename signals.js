@@ -111,12 +111,18 @@
       const checks = item.result?.structuredContent?.checks ?? item.output?.structuredContent?.checks
       return checks?.failed?.length || failed || /\b(fail(?:ed|ing|ure)?|broken|red)\b/i.test(label) ? 'ciFail' : 'ci'
     }
+    if (!failed && typeof value === 'string') {
+      const specific = commandAction(value)
+      if (specific) return specific
+    }
     if (/\b(test|tests|testing|pytest|vitest|jest|xctest|playwright test|unittest|rspec|ctest|testng)\b/i.test(label)) {
       if (failed || /\btests? failed\b/i.test(label)) return 'fail'
       if (item.exitCode === 0 || item.status === 'completed' || /\btests? passed\b/i.test(label)) return 'pass'
       return 'test'
     }
     if (failed) return 'error'
+    const action = namedAction(String(value ?? '').trim())
+    if (action) return action
     for (const [pattern, state] of activityPatterns) if (pattern.test(label)) return state
     if (file) return file
     if (/\b(video|ffmpeg|ffprobe|handbrakecli|transcod(?:e|ing))\b/i.test(label)) return 'video'
@@ -161,8 +167,7 @@
       if (item.input?.run_in_background || item.input?.background || item.input?.WaitMsBeforeAsync === 0) return 'background'
       if (start && Date.now() - start > 30000) return 'slow'
     }
-    const specific = typeof command === 'string' && commandAction(command)
-    return specific || outcome(state, item, command)
+    return outcome(state, item, command)
   }
 
   function itemState(item) {
@@ -188,10 +193,11 @@
           ? input?.cmd ?? input?.command ?? input?.CommandLine ?? (typeof input === 'string' && input) : ''
         const speech = /sound.*(?:extend|generate).audio/i.test(name) && (input?.voice_id || input?.voiceId)
         const capture = /preview_snapshot$/i.test(name) && (input?.save || input?.includeImage)
-        const state = classifyTool([item.server, name, item.title, command, speech ? 'speech' : '', capture ? 'screenshot' : ''].join(' '), item, fileState(path))
+        const label = [item.server, name, item.title, speech ? 'speech' : '', capture ? 'screenshot' : ''].join(' ')
+        const state = classifyTool(command || label, item, fileState(path))
         if (command) return commandState(command, item, state ?? 'command')
         if (['error','fail','ciFail','retry','limit','offline'].includes(state)) return state
-        if (item.bytesRead >= 1000000 || item.lineCount >= 2000) return 'hugeFile'
+        if (/read|view_file/i.test(name) && (item.bytesRead >= 1000000 || item.lineCount >= 2000)) return 'hugeFile'
         return namedAction(name, input, item.server) ?? outcome(state, item, command)
       }
       case 'file_change': {

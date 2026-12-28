@@ -47,26 +47,6 @@
     } catch { /* A muted or unavailable audio device must not stop rendering. */ }
   }
 
-  // The demo and both inspectors use the same names for tool states.
-  const activityNames = {
-    ...activityTitles,
-    idle:'Idle', thinking:'Thinking', read:'Reading', edit:'Editing', command:'Running a command',
-    reply:'Replying', agent:'Delegating', done:'Complete', question:'Awaiting an answer',
-    approval:'Awaiting approval', waiting:'Waiting for an agent', test:'Testing', pass:'Tests passed',
-    fail:'Tests failed', commit:'Committing', push:'Pushing', pr:'Pull request', review:'Reviewing code',
-    conflict:'Merge conflict', merge:'Merging', merged:'Pull request merged', ci:'Running CI',
-    ciFail:'CI failed', debug:'Debugging', retry:'Retrying', delete:'Deleting', install:'Installing packages',
-    build:'Building', deploy:'Deploying', deployed:'Deployment complete', cloud:'Cloud operations',
-    browser:'Using a browser', device:'Testing on a device', screenshot:'Taking a screenshot',
-    web:'Researching the web', pdf:'Reading a PDF', spreadsheet:'Working with spreadsheets',
-    database:'Querying a database', auth:'Authenticating', email:'Working with email',
-    calendar:'Checking the calendar', archive:'Working with archives', translate:'Translating',
-    math:'Calculating', image:'Generating an image', video:'Processing video', speech:'Generating speech',
-    audio:'Listening to audio', compact:'Compacting context', limit:'Rate limited', offline:'Offline',
-    error:'Error', briefing:'Briefing the team', band:'Audio band', night:'Night shift',
-    overtime:'Long-running task', paperwork:'Nearly full context',
-  }
-  const activityLabel = state => activityNames[state] ?? state.charAt(0).toUpperCase() + state.slice(1)
   let demoChoice = ''
   let controls
   function showDetails(element, detail) {

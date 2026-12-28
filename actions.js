@@ -226,6 +226,7 @@
   }
 
   function namedAction(raw, input = {}, server = '') {
+    input ??= {}
     const key = actionKey(raw)
     const name = key.split('__').at(-1)
     const namespace = actionKey(server) + '_' + key
@@ -236,6 +237,14 @@
       const action = actionKey(input.action?.type ?? input.action?.kind ?? input.action ?? input.type ?? input.kind)
       if (['click','type','fill','scroll','navigate'].includes(action)) return aliases.get(action)
     }
+    if (name === 'browser_subagent') return 'browser'
+    if ((name === 'browser_console_messages' || name === 'preview_console') && input.level === 'error') return 'consoleError'
+    if (name === 'browser_console_messages' || name === 'preview_console') return 'logs'
+    if (name === 'web_run' && input.literature_search_query) return 'research'
+    if (name === 'web_run' && input.open) return 'webpage'
+    if (name === 'request_user_input_async') return 'question'
+    if (name === 'send_message_to_user_async') return 'message'
+    if (name === 'task' && input.run_in_background) return 'background'
     if (name === 'wait_agent' && input.ids?.length > 1) return 'waitTeam'
     if (name === 'ask_user_question' || name === 'request_user_input') return 'question'
     if (name === 'resume_agent') return 'resume'
@@ -263,6 +272,7 @@
     const hook = actionKey(event.hook_event_name ?? event.hookEventName ?? event.eventName ?? event.event)
     const type = actionKey(event.type)
     const kind = hook || type
+    if (kind === 'post_tool_use_failure' && event.is_interrupt) return 'interrupted'
     if (kind === 'session_start' && event.source === 'resume') return 'resume'
     if (kind === 'session_start') return 'thinking'
     if (kind === 'stop' || kind === 'session_end' || kind === 'after_agent') return 'done'
@@ -278,9 +288,9 @@
     const toolName = event.toolCall?.name ?? event.tool_name ?? event.toolName ?? event.tool ?? event.name
     if (!toolName) return
     const input = event.toolCall?.args ?? event.tool_input ?? event.toolInput ?? event.input ?? event.arguments ?? event.args
-    const failed = kind === 'post_tool_use_failure' || event.tool_response?.is_error || event.isError
+    const failed = kind === 'post_tool_use_failure' || event.tool_response?.is_error || event.isError || event.result?.isError
     return itemState({type:'dynamic_tool', toolName, input, server:event.server,
-      status:failed ? 'failed' : event.status, exitCode:event.exitCode ?? event.tool_response?.exitCode,
+      status:failed ? 'failed' : event.status, exitCode:event.exitCode ?? event.tool_response?.exitCode ?? event.tool_response?.exit_code,
       errorCode:event.errorCode ?? event.error?.code, startedAt:event.startedAt, completedAt:event.completedAt})
   }
 
@@ -351,3 +361,24 @@
     }
     return {state:reaction(state, recent), desk}
   }
+
+  // The demo and both inspectors use the same names for tool states.
+  const activityNames = {
+    ...activityTitles,
+    idle:'Idle', thinking:'Thinking', read:'Reading', edit:'Editing', command:'Running a command',
+    reply:'Replying', agent:'Delegating', done:'Complete', question:'Awaiting an answer',
+    approval:'Awaiting approval', waiting:'Waiting for an agent', test:'Testing', pass:'Tests passed',
+    fail:'Tests failed', commit:'Committing', push:'Pushing', pr:'Pull request', review:'Reviewing code',
+    conflict:'Merge conflict', merge:'Merging', merged:'Pull request merged', ci:'Running CI',
+    ciFail:'CI failed', debug:'Debugging', retry:'Retrying', delete:'Deleting', install:'Installing packages',
+    build:'Building', deploy:'Deploying', deployed:'Deployment complete', cloud:'Cloud operations',
+    browser:'Using a browser', device:'Testing on a device', screenshot:'Taking a screenshot',
+    web:'Researching the web', pdf:'Reading a PDF', spreadsheet:'Working with spreadsheets',
+    database:'Querying a database', auth:'Authenticating', email:'Working with email',
+    calendar:'Checking the calendar', archive:'Working with archives', translate:'Translating',
+    math:'Calculating', image:'Generating an image', video:'Processing video', speech:'Generating speech',
+    audio:'Listening to audio', compact:'Compacting context', limit:'Rate limited', offline:'Offline',
+    error:'Error', briefing:'Briefing the team', band:'Audio band', night:'Night shift',
+    overtime:'Long-running task', paperwork:'Nearly full context',
+  }
+  const activityLabel = state => activityNames[state] ?? state.charAt(0).toUpperCase() + state.slice(1)

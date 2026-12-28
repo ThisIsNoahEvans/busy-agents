@@ -70,3 +70,29 @@ test('hook CLI returns a neutral response even for malformed input or an offline
     assert.equal(result.stderr, '')
   }
 })
+
+test('the standalone browser animates real hook events with reduced motion available', async t => {
+  const { chromium } = await import('playwright-core')
+  const { url, port } = await start(t)
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
+  t.after(() => browser.close())
+  const page = await browser.newPage({viewport:{width:390,height:844}})
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url)
+  await hook('antigravity',[Buffer.from(JSON.stringify({
+    hookEventName:'PreToolUse',toolCall:{name:'run_command',args:{CommandLine:'npm run lint'}}
+  }))],port)
+  await page.getByText('Linting code').waitFor({timeout:4000})
+  assert.equal(await page.locator('canvas').count(),4)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  const art = page.locator('canvas').nth(1)
+  const frame = () => art.evaluate(c => c.toDataURL())
+  await page.waitForFunction(prev => document.querySelectorAll('canvas')[1].toDataURL() !== prev, await frame(), {timeout:2000})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.waitForTimeout(250)
+  const frozen = await frame()
+  await page.waitForTimeout(400)
+  assert.equal(await frame(),frozen)
+  assert.deepEqual(errors,[])
+})
