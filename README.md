@@ -1,56 +1,111 @@
 # Busy Agents for T3 Code
 
-Give your coding agents a little pixel office. See who’s working, jump between threads and spot when an agent needs your input.
+Give your coding agents a little pixel office. Hover over a project’s desk to see what each agent is doing, then click a thread to jump straight in.
 
 **Busy Agents is an unofficial custom frontend. It is not affiliated with, endorsed by or maintained by T3 Tools, Inc.**
 
-## Getting started
+![The pixel office with 11 active threads. Hovering over the Arcade desk shows agents mixing music, testing the boss fight and building the game.](docs/images/office.png)
 
-You’ll need Git, Node.js 22.12 or later with npm, and the T3 Code desktop app. On macOS, keep the app in Applications. On Linux, start the local T3 runtime first and use a systemd user session.
+## Install
 
-1. Run these commands on the computer where you open T3 Code.
+You’ll need **T3 Code for desktop**, **Git** and **Node.js 22.12 or later** with npm.
 
-   ```sh
-   git clone https://github.com/ThisIsNoahEvans/busy-agents.git
-   cd busy-agents
-   sh install.sh
-   ```
+- On **macOS**, keep T3 Code in Applications. The installer downloads its dependencies from npm.
+- On **Linux**, start the local T3 runtime first. You’ll need a systemd user session.
 
-2. Save your drafts. In T3 Code, choose **View → Use Custom Frontend…** and select the folder printed by the installer (`~/.busy-agents/frontend`). Custom frontends run with desktop privileges, so review the trust prompt.
-3. Start a task or press **Cmd/Ctrl + Shift + ,** and choose **Start demo** to see the animations without running a task.
+Run these commands on the machine where you open T3 Code. The installer builds the frontend locally and checks for T3 updates every five minutes.
+
+```sh
+git clone https://github.com/ThisIsNoahEvans/busy-agents.git
+cd busy-agents
+sh install.sh
+```
+
+1. Save your drafts and choose **View → Use Custom Frontend…** in T3 Code.
+2. Select `~/.busy-agents/frontend`. Review the trust prompt carefully. Custom frontends run with desktop privileges.
+3. Start a task to meet your companion, or [try the demo](#try-the-demo) without running any tools.
 
 ## Using the office
 
-- **Above the composer**, click an agent to see its activity, model and available usage details.
-- **In Working**, hover over a desk to see the project’s threads. Select one to open it.
-- **In Settings**, change the avatars, animation speed and sound, or turn off the office.
+![Four animated companions chase a bug, run tests, hold up an approval clipboard and launch a rocket.](docs/images/activities.gif)
 
-### Spotting activities
+| Where | What to do |
+| --- | --- |
+| Prompt | Click the main companion for activity, model and usage details when available. Click a linked helper to open its thread. |
+| Sidebar | Expand **Working** to see the office. Hover over a desk and choose a thread. |
+| Settings | Change avatars, speed or sounds. Enable **Reduce motion** or hide the office. |
 
-Open **Settings → Demo scene** and choose an activity, then **Start demo**. Try **Audio band**, **Briefing the team** or **Night shift**. Choose **Cycle through all** to see the full set. The demo runs locally without calling any tools.
+Busy Agents reads activity locally, adds no telemetry and saves only display preferences. Animations are estimates based on what T3 Code reports.
 
-Agents use different props for browser and device work, screenshots, files, media, research, email, calendars, calculations and translation. Watch for the hard hat during builds, the jammed conveyor when CI fails and the net when an agent hunts a bug. An agent waiting for approval holds out a clipboard.
+## Try the demo
 
-- Linked agents on the same floor pass papers. Two or more agents working on audio play different instruments. The band is silent.
-- Successful PR merges get a team celebration. A successful deployment sends a rocket across the office window. These depend on recent tool results. A direct CLI command that reports success can still be queued by the server.
-- Desks collect a cup every five minutes, up to three, when T3 provides the start time. Papers pile up from 80% context usage. Night shifts run from 22:00 to 06:00 local time.
-- **Reduce motion** and the system motion preference freeze the sprites. Click the agent for its activity in words.
+Press <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>,</kbd> on macOS or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>,</kbd> on Linux. Choose **Demo scene → Audio band**, then **Start demo**.
 
-Busy Agents reads activity locally. It makes no extra network requests and stores preferences only. Activity is approximate and can be affected by changes to T3 Code.
+<p align="center">
+  <img src="docs/images/band.gif" width="390" alt="A pixel robot on guitar, a crab on drums and a star at the keyboard. The band is silent.">
+</p>
 
-## Updates and removal
+The band is silent, even when you turn it up to 11. Pick **Cycle through all** for the full tour. Reopen settings and choose **Stop demo** to return to live activity.
 
-The installer checks for T3 Code updates every five minutes. To update Busy Agents itself, run `git pull --ff-only && sh install.sh` from the repository.
+<details>
+<summary>A few things to look out for</summary>
 
-To switch back, select the built-in frontend under **View**. To stop automatic checks, run the command for your system.
+- Agents working on audio together pick up instruments. Linked agents on the same floor pass notes.
+- A desk collects a coffee cup every five minutes, up to three. Papers pile up when the context window reaches 80%.
+- A successful merge gets a team celebration. A successful deployment sends a rocket across the office window. Check the actual result before celebrating, as some commands report success when work is still queued.
+- The night shift starts at 10 pm local time and ends at 6 am.
 
-- macOS — `launchctl bootout "gui/$(id -u)/local.busy-agents" && mv ~/Library/LaunchAgents/local.busy-agents.plist ~/Library/LaunchAgents/local.busy-agents.plist.disabled`
-- Linux — `systemctl --user disable --now busy-agents.timer`
+</details>
 
-**Upgrading from Busy T3?** Stop the old updater using the command above with `busy-t3` in place of `busy-agents`. Follow Getting started and select the new folder. Your old preferences are read automatically when available.
+## Maintenance
+
+To update Busy Agents itself, run `git pull --ff-only && sh install.sh` from the repository.
+
+<details>
+<summary>Switch back to the built-in frontend and stop automatic checks</summary>
+
+Save your drafts and select the built-in frontend under **View**. Then stop the updater for your system.
+
+**macOS**
+
+```sh
+launchctl bootout "gui/$(id -u)/local.busy-agents"
+mv ~/Library/LaunchAgents/local.busy-agents.plist ~/Library/LaunchAgents/local.busy-agents.plist.disabled
+```
+
+**Linux**
+
+```sh
+systemctl --user disable --now busy-agents.timer
+```
+
+The generated frontend stays in `~/.busy-agents`. You can remove that folder once you’ve switched back and stopped the updater.
+
+</details>
+
+<details>
+<summary>Upgrade from Busy T3</summary>
+
+Stop the old updater using the commands above with `busy-t3` in place of `busy-agents`. Follow [Install](#install) and select the new folder. Busy Agents reads your old preferences automatically when available.
+
+</details>
+
+<details>
+<summary>Run the tests locally</summary>
+
+With T3 Code installed, run the activity tests and the Chromium-based build and animation checks.
+
+```sh
+npm ci --ignore-scripts
+npx playwright-core install chromium
+node --test signals.test.mjs
+node test.mjs
+```
+
+</details>
 
 ## Credits and licence
 
 Inspired by [Busy Clawd](https://github.com/samyin999/busy-clawd). Busy Agents uses independent code and artwork.
 
-[MIT](LICENSE) covers the original work in this repository. The installer builds from your local copy of T3 Code and includes [its MIT notice](T3-LICENSE). T3’s [branding policy](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) applies separately.
+The [MIT licence](LICENSE) covers Busy Agents. The installer includes [T3’s MIT notice](T3-LICENSE) in the frontend it builds locally. T3’s [branding policy](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md) applies separately.
