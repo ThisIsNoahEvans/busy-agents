@@ -36,6 +36,7 @@ let demoStart,
   idleSince = 0,
   lastTyping = -Infinity,
   pointer = 0
+let transition, transitionUntil = 0
 let route,
   until = 0,
   last = 'idle',
@@ -213,6 +214,7 @@ function refresh() {
     briefingUntil = mergeUntil = 0
     until = 0
     last = 'idle'
+    transitionUntil = 0
     idleSince = now
     route = key
   }
@@ -223,10 +225,18 @@ function refresh() {
     const picker = form.querySelector('[data-chat-provider-model-picker]')
     next.modelName = thread?.modelSelection?.model || picker?.getAttribute('aria-label')?.split(',')[0]
   }
+  // Only fill a thinking pause. Fresh work and blocking cards take priority.
+  if (!settings.demo && !entering && next.state === 'thinking') {
+    if (last === 'question' || (current?.modelName && next.modelName && current.modelName !== next.modelName)) {
+      transition = last === 'question' ? 'clarified' : 'modelSwitch'
+      transitionUntil = now + 1300
+    }
+    if (now < transitionUntil) next.state = transition
+  } else transitionUntil = 0
   if (next.state !== 'idle') {
     until = 0
     idleSince = now
-  } else if (last !== 'idle' && !settings.demo) until = now + 1450
+  } else if (!['idle','interrupted','longDone','error','denied','timeout','unavailable','repeatedFail','fail','ciFail'].includes(last) && !settings.demo) until = now + 1450
   last = next.state
   current = next
   if (now < until) current.state = 'done'

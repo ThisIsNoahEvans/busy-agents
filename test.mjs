@@ -139,6 +139,7 @@ try {
     '<aside data-pending-user-input-options><span data-pending-user-input-toggle>Approval</span>Run it / Skip it</aside>'))
   await wait('question')
   await page.locator('aside').evaluate(el => el.remove())
+  await wait('clarified')
   await wait('thinking')
   await page.locator('button').evaluate(b => b.ariaLabel = 'Approve')
   await wait('approval')

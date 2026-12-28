@@ -99,6 +99,7 @@
       .row,label { min-height:34px; overflow-wrap:anywhere }
       small { color:var(--sub); display:block; font-size:12px; padding:5px 0 }
       strong { font-size:12px; font-weight:600; color:var(--accent); display:block; margin:10px 0 4px }
+      select { min-width:0; max-width:62% }
       button,select { font:inherit; color:inherit; cursor:pointer; background:transparent;
         padding:5px 8px; border:1px solid var(--line); border-radius:7px }
       button:hover,select:hover { background:color-mix(in srgb,currentColor 8%,transparent) }
@@ -187,7 +188,7 @@
           else settings.assignments[provider] = value
         })
       }
-      const scenes = Object.fromEntries(showcase.map(key => [key, activityLabel(key)]))
+      const scenes = Object.fromEntries(showcase.map(key => [key, activityLabel(key)]).sort((a,b) => a[1].localeCompare(b[1])))
       choose(content, 'Demo scene', { '': 'Cycle through all', ...scenes }, demoChoice, value => {
         demoChoice = value
         demoStart = undefined

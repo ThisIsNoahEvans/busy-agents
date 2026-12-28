@@ -247,6 +247,12 @@
     const status = thread?.activityRunStatus ?? thread?.status
     if (thread?.blockedOnThreadWait || status === 'waiting') return 'waiting'
     if (status === 'offline' || status === 'reconnecting') return 'offline'
+    const ended = timestamp(thread?.latestRunCompletedAt)
+    if (ended && Date.now() - ended < 2000) {
+      if (['interrupted','cancelled'].includes(status)) return 'interrupted'
+      const began = timestamp(thread.latestRunStartedAt)
+      if (status === 'completed' && began && ended - began >= 15 * 60000) return 'longDone'
+    }
     if (status === 'failed') {
       if (thread.lastErrorClass === 'usage_limit' && timestamp(thread.usageLimitResetAt) > Date.now()) return 'limit'
       if (Date.now() - timestamp(thread.latestRunCompletedAt) < 4000)
@@ -313,10 +319,10 @@
     const team = childSignals(projection, thread, count)
     let state = shellState(thread, activity(form, anchor))
     if (same && sidebarThread && sidebarThread !== thread) state = shellState(sidebarThread, state)
-    if (!['question','approval','error','offline','limit','waiting'].includes(state)) {
+    const source = same && !projection?.turnItems?.length && !projection?.visibleTurnItems?.length ? sidebarThread : projection
+    if (!['question','approval','error','offline','limit','waiting','interrupted','longDone'].includes(state)) {
       if (navigator.onLine === false) state = state === 'idle' ? 'idle' : 'offline'
       else {
-        const source = same && !projection?.turnItems?.length && !projection?.visibleTurnItems?.length ? sidebarThread : projection
         const projected = projectedState(source, thread, state === 'idle')
         if (projected) state = projected
         else if (state !== 'reply' && state !== 'idle') {
@@ -331,8 +337,9 @@
         }
       }
     }
-    return { state, ...team, waiting: state === 'waiting' || (state === 'thinking' && team.children.length > 0),
-      ...usageFor(projection?.thread, thread, same && sidebarThread, projection?.runs?.at(-1), provider) }
+    const usage = usageFor(projection?.thread, thread, same && sidebarThread, projection?.runs?.at(-1), provider)
+    return { ...workDetail(state, source, thread, usage), ...team, waiting: state === 'waiting' || (state === 'thinking' && team.children.length > 0),
+      ...usage }
   }
 
   function backgroundSignals(row, title, thread) {
@@ -345,7 +352,8 @@
     const count = runningCount(thread, row)
     if (state === 'thinking' || state === 'idle') state = projectedState(thread, thread, state === 'idle') ?? state
     if (state === 'idle' && count) state = 'agent'
-    return { state, profile:rowProfile(thread), ...usageFor(thread),
+    const usage = usageFor(thread)
+    return { ...workDetail(state, thread, thread, usage), profile:rowProfile(thread), ...usage,
       children: count || thread?.subagents?.length ? childSignals(thread, thread, count).children : [] }
   }
 

@@ -283,3 +283,71 @@
       status:failed ? 'failed' : event.status, exitCode:event.exitCode ?? event.tool_response?.exitCode,
       errorCode:event.errorCode ?? event.error?.code, startedAt:event.startedAt, completedAt:event.completedAt})
   }
+
+  const deskProps = new Map([
+    ['books','read search docs web research references citations instructions skill webpage memoryRead'],
+    ['plans','plan planUpdate planMode design diagram coordinate'],
+    ['papers','write edit create patch refactor document notes format rapidEdit manyFiles'],
+    ['delivery','collect receive pull taskDone download install'],
+  ].flatMap(([prop, names]) => names.split(' ').map(name => [name, prop])))
+
+  // Inspect only the last few projected events in this run. Commands and file
+  // names are compared here and never copied into the display model.
+  function recentWork(source, thread) {
+    const items = source?.turnItems?.length ? source.turnItems : source?.visibleTurnItems
+    const runId = thread?.activeRunId ?? thread?.latestRunId
+    const recent = []
+    if (!Array.isArray(items)) return recent
+    for (let i = items.length - 1; i >= Math.max(0, items.length - 12); i--) {
+      const item = items[i]?.item ?? items[i]
+      if (!item || (runId && item.runId && runId !== item.runId)) continue
+      if (item.type === 'user_message') break
+      const state = itemState(item)
+      if (state && state !== 'thinking' && state !== 'reply') recent.push({state, item})
+    }
+    return recent
+  }
+
+  function reaction(state, recent) {
+    const first = recent[0]
+    if (!first || first.state !== state) return state
+    const {item} = first
+    const command = ({item:i}) => i.input?.cmd ?? i.input?.command ?? i.command ??
+      (typeof i.input === 'string' ? i.input : undefined)
+    const failed = e => ['fail','error','ciFail'].includes(e.state)
+    const same = e => command(first) && command(first) === command(e)
+    if (failed(first) && recent.length >= 3 && recent.slice(0,3).every(e => failed(e) && same(e)))
+      return 'repeatedFail'
+    if (state === 'pass' && recent.slice(1).some(e => e.state === 'fail' && same(e))) return 'finallyPass'
+    if (failed(first) || ['merged','deployed','denied','timeout','unavailable','interrupted'].includes(state)) return state
+    if (recent.length >= 3 && recent.slice(1,3).every(failed) && command(first)) {
+      if (item.exitCode === 0) return 'recovered'
+      if (!item.completedAt && !same(recent[1])) return 'rethink'
+    }
+    const time = e => timestamp(e.item.completedAt ?? e.item.startedAt)
+    const burst = (n, ms, names) => recent.length >= n && time(recent[n-1]) &&
+      time(first) >= time(recent[n-1]) && time(first) - time(recent[n-1]) < ms &&
+      recent.slice(0,n).every(e => names.includes(e.state))
+    if (burst(4, 8000, ['edit','patch','create'])) return 'rapidEdit'
+    if (burst(5, 15000, ['read','docs','instructions'])) {
+      const files = recent.slice(0,5).map(({item:i}) => i.input?.path ?? i.input?.file_path ?? i.input?.filePath)
+      if (files.every(Boolean) && new Set(files).size === 5) return 'manyFiles'
+    }
+    if (recent.length >= 6 && command(first) && command(recent[1]) && !same(recent[1]) &&
+        recent.slice(2,6).every((e,i) => command(e) === command(recent[i % 2]))) return 'loop'
+    return state
+  }
+
+  function workDetail(state, source, thread, usage) {
+    if (['question','approval','offline','limit','waiting','idle','done','deployed','merged','interrupted','longDone'].includes(state))
+      return {state}
+    const recent = recentWork(source, thread)
+    const desk = deskProps.get(state) ?? deskProps.get(recent.find(e => deskProps.has(e.state))?.state)
+    if (state === 'thinking') {
+      if (usage.context >= 98) state = 'contextOverflow'
+      else if (thread?.rateLimits?.primary?.usedPercent >= 90 || thread?.usageLimitRemainingPercent <= 10 &&
+          typeof thread?.usageLimitRemainingPercent === 'number') state = 'lowUsage'
+      else if (thread?.pendingBackgroundTasks?.some(t => t.kind === 'command')) state = 'background'
+    }
+    return {state:reaction(state, recent), desk}
+  }
