@@ -1,7 +1,7 @@
   // All poses share the scene clock, which stops at zero for reduced motion.
   function developmentScene(state, {
     box, art, spark, paper, parcel, smoke, tick, phase, beat, bob, ink, mint, white, light,
-    gold, red, blue, pink, violet, profile, baseSprite, spriteContext, ms, still,
+    gold, red, blue, pink, violet, profile, baseSprite, spriteContext, ms, still, headphones,
   }) {
     function actor(x = 0, y = 0, time = ms) {
       spriteContext.save()
@@ -267,11 +267,7 @@
         // Keep the earcups locked to the head while the instrument keeps time.
         const lift = [0, 2, 1, 0][phase % 4]
         actor(0, -lift, 0)
-        art(3, 4 - lift, [
-          '....vvvvvvvvv....','..vvwwwwwwwwwvv..','.vv...........vv.','.v.............v.',
-          'vv.............vv','v...............v','v...............v','v...............v',
-        ])
-        for (const x of [1, 17]) art(x, 11 - lift, ['.iii.','ivvvi','ivpvi','ivpvi','ivpvi','ivvvi','.iii.'])
+        headphones(lift)
         art(24 + bob, 2 - lift, ['..ggg','..g.g','..g..','ggg..','ggg..'])
         if (state === 'bandGuitar') {
           art(14, 13 - lift, [
