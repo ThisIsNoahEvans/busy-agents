@@ -14,7 +14,7 @@ function sprite(detail, time) {
     still() ? 0 : time * settings.speed,
     override ? { ...profile, provider: override } : profile,
     detail,
-    { ...settings, reducedMotion: still() },
+    settings,
   )
   return tile
 }
@@ -105,6 +105,18 @@ function updateTeam(detail, now, entering) {
   if (members.some(person => person.state === 'merged')) mergeUntil = now + 1800
 }
 
+// Keep the whole instrument or tool in view when two agents share a desk.
+// Plain characters still use the original close crop at small sizes.
+function drawCompact(ctx, detail, time, x, y, width) {
+  const image = sprite(detail, time)
+  if (width === 52 || nativeStates.has(detail.state)) {
+    ctx.drawImage(image, 0, 0, width, 24, x, y, width, 24)
+  } else {
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(image, x, y + 24 - width / 2, width, width / 2)
+  }
+}
+
 function paintTeam(now) {
   if (!current || !pet.isConnected) return
   const frozen = still()
@@ -146,11 +158,9 @@ function paintTeam(now) {
     display.rect(x, 0, width, 24)
     display.clip()
     display.translate(x + (left ? offset : -offset), travel && !frozen ? -Math.round(Math.abs(Math.sin(age / 80)) * 2) : 0)
-    if (child.profile) {
+    if (child.profile || parts.has(child)) {
       const pose = left ? actor.outcome : merging && canJoin(child) ? 'merged' : parts.get(child) ?? child.state
-      const tile = sprite({ ...child, state: pose }, now)
-      if (width < 52 && parts.has(child)) display.drawImage(tile, 0, 24 - width / 2, width, width / 2)
-      else display.drawImage(tile, 0, 0, width, 24, 0, 0, width, 24)
+      drawCompact(display, { ...child, state:pose }, now, 0, 0, width)
     } else {
       display.fillStyle = pink
       display.fillRect(1, 15, 9, 8)
@@ -234,12 +244,14 @@ function refresh() {
     return
   }
   available = rect.width
-  let width = [...actors.values()].some((a) => a.child.profile) && !still() ? 52 : 44
-  let remaining = [...actors.values()].reduce((sum, a) => sum + (a.child.profile ? 24 : 12), 0)
-  for (const actor of actors.values()) {
+  const hasSprite = actor => actor.child.profile || parts.has(actor.child)
+  const team = [...actors.values()]
+  let width = (team.some(hasSprite) && !still()) || parts.has(current) ? 52 : 44
+  let remaining = team.reduce((sum, actor) => sum + (hasSprite(actor) ? 24 : 12), 0)
+  for (const actor of team) {
     const space = (available - 18) / (2 * settings.size) - width
-    remaining -= actor.child.profile ? 24 : 12
-    actor.width = actor.child.profile ? (!still() && space >= 52 + remaining ? 52 : 24) : 12
+    remaining -= hasSprite(actor) ? 24 : 12
+    actor.width = hasSprite(actor) ? (!still() && space >= 52 + remaining ? 52 : 24) : 12
     actor.x = space >= actor.width ? width : null
     if (actor.x !== null) width += actor.width
   }
@@ -349,7 +361,8 @@ motion.addEventListener('change', () => {
 refresh()
 sidebar()
 setInterval(refresh, 180)
-setInterval(sidebar, 300)
+// Avoid sampling only even frames of the 150 ms sprite beat.
+setInterval(sidebar, 250)
 setInterval(() => {
   if (!document.hidden && !still()) paintTeam(performance.now())
 }, 80)

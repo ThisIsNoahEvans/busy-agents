@@ -491,10 +491,9 @@ function drawOffice(time) {
       for (let j = 0; j < Math.min(2, members.length); j++) {
         const { detail } = members[(offset + j) % members.length]
         const pose = poses.get(detail)
-        const tile = sprite(pose ? { ...detail, state: pose } : detail, time)
-        if (members.length === 1) floor.drawImage(tile, x + 4, y + 4)
-        else if (instruments.includes(pose)) floor.drawImage(tile, x + 26 * j, y + 15, 26, 13)
-        else floor.drawImage(tile, 0, 0, 24, 24, x + 2 + j * 25, y + 4, 24, 24)
+        const solo = members.length === 1
+        drawCompact(floor, pose ? { ...detail, state: pose } : detail, time,
+          x + (solo ? 4 : j * 26), y + 4, solo ? 52 : 26)
       }
       if (night) {
         r(x + 50, y + 16, 1, 12, '#c59974')

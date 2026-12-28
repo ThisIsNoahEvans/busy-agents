@@ -5,7 +5,7 @@
   spriteSheet.height = 24
   const spriteContext = spriteSheet.getContext('2d')
   const baseSprite = renderer(spriteContext)
-  const nativeStates = new Set(['idle', 'thinking', 'read', 'web', 'edit', 'command', 'reply', 'agent', 'done', 'question', 'approval'])
+  const nativeStates = new Set(['idle', 'thinking', 'read', 'edit', 'command', 'reply', 'agent', 'done', 'question'])
   const idleSequence = ['look', 'stretch', 'coffee', 'habit', 'book', 'walk', 'game', 'habit', 'look']
   const season = Math.floor((new Date().getMonth() + 1) % 12 / 3)
 
@@ -97,7 +97,10 @@
       baseSprite('idle', 0, profile)
       headphones()
       spriteContext.restore()
-    } else if (!custom) baseSprite(jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle', ms, profile, !!detail.children?.length, sleepy)
+    } else if (!custom) {
+      const pose = jumping ? 'done' : nativeStates.has(state) && !walking ? state : 'idle'
+      baseSprite(pose, ms, profile, !!detail.children?.length, sleepy)
+    }
     // Follow the mouse only while resting. Relocate both pupils together,
     // preserving the original movement of each model's eyes and glasses.
     if (mode === 'look' || mode === 'sleep' || state === 'fail') {

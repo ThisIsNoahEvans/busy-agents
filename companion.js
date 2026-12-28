@@ -39,7 +39,7 @@
       ctx.fillRect(x, y, w, h)
     }
     function character(provider, model, effort, y, tick, state, sleepy) {
-      const active = state !== 'idle' && state !== 'done' && state !== 'approval' && state !== 'question'
+      const active = state !== 'idle' && state !== 'done' && state !== 'question'
       const focused = effort === 'high' || effort === 'max'
       const quick = /^(flash|haiku|mini|nano|spark|fast)$/.test(model)
       const pulse = tick % (quick ? 4 : model === 'opus' ? 12 : 8)
@@ -47,7 +47,6 @@
       const lift = state === 'done' ? 0 : bounce ? 2 : provider === 'gemini' && pulse < 3 ? 1 : 0
       const blink = tick % (quick ? 13 : 23) === 12 || (sleepy && tick % 18 < sleepy * 2)
       const accent = {claude:'#ff9166', gemini:'#87baff', grok:'#eceaf9', local:'#c594ff', codex:mint}[provider]
-      const trim = state === 'approval' ? pink : gold
       ctx.save()
       ctx.translate(0, y - lift)
       if (provider === 'claude') {
@@ -61,7 +60,7 @@
         }
         box(4, 6, 15, 9, accent)
         box(6, 5, 11, 1, '#ffbc8c')
-        box(10, 1, 2, 4, trim)
+        box(10, 1, 2, 4, gold)
         box(7, 3, 2, 2, accent)
         box(13, 3, 2, 2, accent)
         box(10, 12, 3, 1)
@@ -73,7 +72,7 @@
           box(11-w, 16-j, w*2, 1, j < 6 ? '#ae92ff' : accent)
         }
         box(5, 7, 13, 6)
-        box(2 + pulse % 3, 14, 2, 2, trim)
+        box(2 + pulse % 3, 14, 2, 2, gold)
         box(18, 2 + pulse % 3, 2, 2, light)
       } else if (provider === 'grok') {
         // Lunar explorer with a diagonal orbit and a sceptical raised brow.
@@ -85,18 +84,18 @@
           box(13+j*2, 5-j, 2, 1, light)
         }
         box(13, pulse < 3 ? 6 : 7, 3, 1, light)
-        box(8, 15, 6, 1, trim)
+        box(8, 15, 6, 1, gold)
       } else if (provider === 'local') {
         // A pocket CRT with a travelling drive light.
         box(3, 3, 17, 13, accent)
         box(5, 5, 13, 8)
         box(6, 16, 11, 2, '#8964c6')
-        box(5 + tick % 5 * 2, 14, 2, 1, trim)
+        box(5 + tick % 5 * 2, 14, 2, 1, gold)
         box(5, 1, 3, 2, accent)
         box(15, 1, 3, 2, accent)
       } else {
         box(10, 2, 2, 4)
-        box(9, 0, 4, 3, trim)
+        box(9, 0, 4, 3, gold)
         box(3, 4, 16, 10)
         box(2, 6, 18, 6)
         box(4, 5, 14, 8, mint)
@@ -164,12 +163,11 @@
         box(28, top + 12, 2, 2, pink)
         return
       }
-      if (idle || done || state === 'approval') {
-        if (idle) return
-        for (const x of done ? [1, 22, 30] : [23]) {
+      if (idle) return
+      if (done) {
+        for (const x of [1, 22, 30]) {
           box(x, 4 + beat, 2, 5, gold)
-          if (done) box(x - 1, 6 + beat, 4, 1, gold)
-          else box(x, 11 + beat, 2, 2, pink)
+          box(x - 1, 6 + beat, 4, 1, gold)
         }
         return
       }
@@ -177,7 +175,7 @@
       box(19 + beat, 20, 5, 2, accent)
       box(26, 10, 17, 13)
       box(27, 11, 15, 10, '#454266')
-      const color = { reply: '#aba5ff', web: '#60ceff', agent: pink }[state]
+      const color = { reply: '#aba5ff', agent: pink }[state]
       if (state === 'thinking') {
         for (let i = 0; i < 3; i++) box(29 + i * 4, (tick % 3 === i ? 15 : 16), 2, 2, light)
       } else if (state === 'read') {
@@ -186,11 +184,6 @@
         box(35, 13, 6, 6, light)
         box(34 - beat, 12, 1, 6, mint)
         for (const x of [29, 36]) box(x, 15, 4, 1)
-      } else if (state === 'web') {
-        box(28, 12, 13, 2, color)
-        box(30 + beat, 15, 5, 5, color)
-        box(31 + beat, 16, 3, 3)
-        box(35 + beat, 19, 2, 2, light)
       } else if (state === 'edit') {
         box(28, 14, 3, 1, pink)
         box(33, 14, 7 - beat * 3, 1, pink)
