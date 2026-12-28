@@ -29,6 +29,23 @@ try {
   await page.setContent('<div data-timeline-row-kind="work">Last output line</div><main data-chat-composer-stack><section style="overflow:hidden;display:flow-root;position:relative;z-index:20;background:black;backdrop-filter:blur(8px)"><form data-chat-composer-form><button></button></form></section></main>')
   const bundle = join(out, original.match(/src="\/(busy-\w+.js)"/)[1])
   await verifyScenes(browser, readFileSync(bundle, 'utf8'))
+  // Compare the shelf alone so changes in the action sprite cannot mask stale props.
+  const officePage = await browser.newPage()
+  const shelves = await officePage.evaluate(readFileSync(bundle, 'utf8').replace(/\}\)\(\)\s*$/, () => `
+    document.body.append(office)
+    const detail = { state:'read', profile:profileFor('Codex') }
+    projects = [{ members:[{detail, thread:{id:1}}] }]
+    return [undefined, 'books', 'plans', 'papers', 'delivery', undefined, 'books'].map((desk, i) => {
+      detail.desk = desk
+      if (i === 6) detail.state = 'done'
+      drawOffice(0)
+      return floor.getImageData(8, 42, 7, 12).data.join()
+    })
+  })()`))
+  assert.equal(new Set(shelves.slice(0, 5)).size, 5)
+  assert.equal(shelves[5], shelves[0])
+  assert.equal(shelves[6], shelves[0])
+  await officePage.close()
   await page.addScriptTag({path:bundle})
   const wait = state => page.waitForSelector('[data-busy-agents="'+state+'"]', {timeout:2500})
   await wait('idle')

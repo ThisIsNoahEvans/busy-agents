@@ -33,23 +33,23 @@ const room = document.createElement('div')
 office.append(room)
 const interior = room.attachShadow({ mode: 'open' })
 interior.innerHTML = `<style>
-:host{display:block;border-radius:9px;overflow:hidden;background:#24213c;color:#eee;font:12px system-ui}
+:host{display:block;border-radius:9px;overflow:hidden;background:#202335;color:#efedf7;font:12px system-ui}
 canvas{width:100%;display:block;image-rendering:pixelated}
-header{display:flex;align-items:center;gap:5px;background:#19182b;padding:5px 8px;font:600 11px system-ui}
-strong{margin-right:auto}span{color:#b8b3d6;font-variant-numeric:tabular-nums}
-button{background:transparent;color:inherit;border:0;cursor:pointer;font:inherit;padding:2px 5px}
+header{display:flex;align-items:center;gap:4px;background:#191b2b;padding:4px 8px;font:600 11px system-ui;min-height:22px}
+strong{margin-right:auto}span{color:#bcbdd1;font-weight:450;font-variant-numeric:tabular-nums}
+button{background:transparent;color:inherit;border:0;cursor:pointer;font:inherit;padding:0;min-width:22px;font-size:16px}
 button:disabled{cursor:default}
-button:enabled:hover,button:focus-visible{background:#ffffff16;outline:1px solid #ae9ae0;outline-offset:-1px;border-radius:5px}
-section{position:relative}
-nav{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);position:absolute;inset:18.333% 0 0}
-nav button{position:relative;min-width:0;padding:0}
-nav b{position:absolute;bottom:1%;left:4%;width:92%;font:550 clamp(9px,3.8cqw,13px)/1.3 system-ui;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-nav i,nav em{position:absolute;top:3%;left:7%;display:grid;place-items:center;background:#19182b;border-radius:4px;font:650 10px system-ui;min-width:16px;height:16px}
-nav em{left:auto;right:7%;padding:0 3px;color:#85efd2}
-i img,i svg{width:14px;height:14px;object-fit:contain}
-section{container-type:inline-size}
+button:enabled:hover,button:focus-visible{background:#ffffff0c;border-radius:5px}
+button:focus-visible{outline:2px solid #bcb5ff;outline-offset:-2px}
+section{position:relative;container-type:inline-size}
+nav{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);position:absolute;inset:11.7647% 0 0}
+nav button{display:flex;justify-content:center;align-items:center;gap:3px;min-width:0;padding:49% 5% 0;color:#d2d3e4;font:500 clamp(9px,3.65cqw,12px)/1.2 system-ui}
+nav b{font-weight:inherit;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+nav i,nav em{font:inherit;flex:none}
+nav em{color:#9dcfc9;font-variant-numeric:tabular-nums}
+i img,i svg{display:block;width:1.1em;height:1.1em;object-fit:contain}
 </style><header><strong>Office</strong><span></span><button aria-label="Previous floor">‹</button><button aria-label="Next floor">›</button></header>
-<section><canvas width="180" height="180" aria-hidden="true"></canvas><nav aria-label="Working projects"></nav></section>`
+<section><canvas width="228" height="204" aria-hidden="true"></canvas><nav aria-label="Working projects"></nav></section>`
 const floor = interior.querySelector('canvas').getContext('2d')
 const desks = interior.querySelector('nav')
 const arrows = [...interior.querySelectorAll('header button')]
@@ -407,7 +407,7 @@ function officeEvents(r, time, links) {
   if (age < 3300) {
     // Rocket crosses the skyline, clear of project badges and desk labels.
     const t = time ? age / 3300 : 0.5
-    const x = Math.round(196 * t) - 12, y = 20 - Math.round(13 * Math.sin(t * Math.PI))
+    const x = Math.round(250 * t) - 12, y = 15 - Math.round(10 * Math.sin(t * Math.PI))
     r(x - 7, y + 2, 8, 3, pink)
     r(x - 4, y + 3, 5, 1, gold)
     r(x, y, 4, 7, pink)
@@ -422,13 +422,45 @@ function officeEvents(r, time, links) {
   if (t > 1) return
   let [from, to] = links[Math.floor(turn) % links.length]
   if (Math.floor(turn / links.length) % 2) [from, to] = [to, from]
-  const x = Math.round(14 + 60 * ((from % 3) * (1 - t) + (to % 3) * t) + (from === to ? 25 * t : 0))
-  const y = Math.round(48 + 49 * (Math.floor(from / 3) * (1 - t) + Math.floor(to / 3) * t) - 13 * Math.sin(t * Math.PI))
+  const x = Math.round(30 + 76 * ((from % 3) * (1 - t) + (to % 3) * t) + (from === to ? 25 * t : 0))
+  const y = Math.round(34 + 60 * (Math.floor(from / 3) * (1 - t) + Math.floor(to / 3) * t) - 13 * Math.sin(t * Math.PI))
   r(x - 1, y - 1, 10, 9, ink)
   r(x, y, 8, 7, light)
   r(x + 1, y + 1, 6, 1, pink)
   r(x + 1, y + 3, 5, 1, ink)
   r(x + 1, y + 5, 3, 1, ink)
+}
+
+// Each desk has a dedicated left shelf, clear of the full 52px action sprite.
+function deskProp(r, x, y, kind) {
+  const paper = '#eee2ca'
+  if (kind === 'books') {
+    for (const [i, color] of ['#679f9b', '#c48074', '#9695c8'].entries()) {
+      const left = x + (i % 2) * 2
+      const top = y - 4 * (i + 1)
+      r(left, top, 12, 4, color)
+      r(left + 3, top + 1, 9, 2, paper)
+    }
+  } else if (kind === 'plans') {
+    r(x, y - 11, 14, 11, '#557ba4')
+    r(x, y - 12, 2, 12, '#b3d6e0')
+    r(x + 12, y - 12, 2, 12, '#b3d6e0')
+    r(x + 4, y - 9, 6, 6, '#cee5df')
+    r(x + 5, y - 8, 4, 4, '#557ba4')
+    r(x + 7, y - 8, 1, 2, '#cee5df')
+  } else if (kind === 'papers') {
+    for (let i = 0; i < 3; i++) {
+      r(x + i % 2, y - 4 - i * 3, 13, 4, '#9c99b1')
+      r(x + i % 2, y - 4 - i * 3, 13, 3, paper)
+    }
+    r(x + 2, y - 9, 6, 1, '#8d8999')
+    r(x + 9, y - 10, 3, 4, '#e9a872')
+  } else if (kind === 'delivery') {
+    r(x, y - 11, 14, 11, '#bd8055')
+    r(x, y - 11, 14, 3, '#edb674')
+    r(x + 5, y - 11, 4, 6, '#f6d9a2')
+    r(x + 2, y - 4, 4, 3, paper)
+  }
 }
 
 function drawOffice(time) {
@@ -439,73 +471,51 @@ function drawOffice(time) {
   }
   const { poses, links } = floorCast()
   const night = nightShift(new Date().getHours())
-  const tick = Math.floor(time / 350)
-  r(0, 0, 180, 180, '#302d50')
-  // Skyline with three panes, distant stars and a train.
-  r(32, 3, 116, 30, '#181a33')
-  const sky = night ? ['#191936','#272650','#363463','#474576'] : ['#464684','#625b9f','#a476a3','#ed9c88']
-  for (let i = 0; i < 4; i++) r(34, 5 + 6 * i, 112, 6, sky[i])
-  for (let i = 0; i < 13; i++) r(36 + ((i * 41) % 108), 6 + (i % 6), 1, 1, '#ffeab7')
-  r(117, 7, 6, 6, '#ffe7a4')
-  if (night) r(119, 6, 5, 5, sky[0])
-  for (let i = 0; i < 16; i++) {
-    const h = 5 + ((i * 11) % 12)
-    r(34 + 7 * i, 30 - h, 7, h, '#282b52')
-    for (let j = 0; j < h - 3; j += 4) r(36 + 7 * i, 32 - h + j, 2, 1, (i + j) % 3 ? '#64688c' : '#ffc582')
+  // One wide clerestory leaves room for the launch and keeps the floor still.
+  r(0, 0, 228, 204, '#202335')
+  const sky = night ? ['#252947','#363962','#514e73'] : ['#4b5682','#837398','#c28e94']
+  sky.forEach((color, i) => r(0, i * 7, 228, 7, color))
+  r(177, 5, 9, 5, '#ffe3af')
+  r(179, 3, 5, 9, '#ffe3af')
+  if (night) {
+    r(181, 3, 5, 4, sky[0])
+    r(181, 7, 5, 1, sky[1])
+    r(183, 8, 3, 1, sky[1])
   }
-  r(35 + (tick % 93), 25, 17, 2, '#c5bde9')
-  for (const x of [69, 108]) r(x, 4, 2, 27, '#181a33')
-  r(30, 31, 120, 2, '#746389')
-  // Bookcase, trailing plant and clock.
-  for (let i = 0; i < 6; i++) r(4 + i * 4, 6 + (i % 3) * 2, 3, 10 - (i % 3) * 2, [mint, pink, gold][i % 3])
-  r(2, 16, 28, 2, '#ac785c')
-  r(9, 24, 7, 7, '#bf725e')
-  for (let i = 0; i < 4; i++) r(5 + 3 * i, 22 - (i % 2) * 3, 6, 4, i % 2 ? '#58c399' : '#379586')
-  r(158, 5, 12, 12, ink)
-  r(159, 6, 10, 10, '#fff1ce')
-  r(163, 8, 1, 4, ink)
-  r(163, 11, 4, 1, ink)
-  for (let i = 0; i < 9; i++) {
-    const x = 60 * (i % 3) + 4,
-      y = 33 + 49 * Math.floor(i / 3),
-      group = deskAt(i)
-    r(x - 4, y, 60, 49, '#272541')
-    r(x - 4, y + 34, 60, 15, '#19192c')
-    r(x + 2, y + 28, 4, 9, '#60485b')
-    r(x + 46, y + 28, 4, 9, '#60485b')
-    r(x, y + 28, 52, 3, '#cd916b')
-    r(x, y + 31, 52, 2, '#895763')
-    if (group) {
-      const members = group.members
-      // A membership change must not reset the rotation of unrelated desks.
-      const identity = (entry) => entry.thread?.id ?? entry.row
-      let offset = Math.max(0, members.findIndex(entry => identity(entry) === group.lead))
-      if (members.length > 2 && time) {
-        group.nextRotation ??= time + 3000 + i * 330
-        if (time >= group.nextRotation) {
-          offset = (offset + 1) % members.length
-          group.nextRotation = time + 3000
-        }
+  for (let i = 0; i < 23; i++) {
+    const h = i === 18 ? 6 : 3 + (i * 7 % 9)
+    r(i * 10, 21 - h, 10, h, '#313550')
+    if (i % 3 && h > 5) r(i * 10 + 3, 23 - h, 2, 2, '#bba18b')
+  }
+  for (const x of [0, 75, 151, 226]) r(x, 0, 2, 22, '#191b2b')
+  r(0, 21, 228, 2, '#504c66')
+  for (let i = 0; i < pageSize; i++) {
+    const x = 76 * (i % 3), y = 24 + 60 * Math.floor(i / 3)
+    const group = deskAt(i)
+    // Recess empty desks so a sparse floor is easy to scan.
+    r(x + 8, y + 38, 60, 2, '#191c2c')
+    for (const leg of [10, 62]) r(x + leg, y + 34, 4, 5, group ? '#755565' : '#313449')
+    r(x + 6, y + 30, 64, 5, group ? '#835d60' : '#303348')
+    r(x + 6, y + 30, 64, 2, group ? '#d59d79' : '#414459')
+    if (!group) continue
+
+    const { members } = group
+    // Rotate one complete action at a time. Preserve the lead across row reorders.
+    const identity = entry => entry.thread?.id ?? entry.row
+    let offset = Math.max(0, members.findIndex(entry => identity(entry) === group.lead))
+    if (members.length > 1 && time) {
+      group.nextRotation ??= time + 5000 + i * 510
+      if (time >= group.nextRotation) {
+        offset = (offset + 1) % members.length
+        group.nextRotation = time + 5000
       }
-      group.lead = identity(members[offset])
-      for (let j = 0; j < Math.min(2, members.length); j++) {
-        const { detail } = members[(offset + j) % members.length]
-        const pose = poses.get(detail)
-        const solo = members.length === 1
-        drawCompact(floor, pose ? { ...detail, state: pose } : detail, time,
-          x + (solo ? 4 : j * 26), y + 4, solo ? 52 : 26)
-      }
-      if (night) {
-        r(x + 50, y + 16, 1, 12, '#c59974')
-        r(x + 48, y + 14, 5, 3, gold)
-        r(x + 47, y + 17, 7, 2, '#fff1ce')
-        r(x + 47, y + 27, 7, 1, gold)
-      }
-    } else {
-      r(x + 15, y + 15, 20, 12, ink)
-      r(x + 17, y + 17, 16, 8, '#494365')
-      r(x + 19, y + 27, 12, 1, ink)
     }
+    group.lead = identity(members[offset])
+    const { detail } = members[offset]
+    const state = poses.get(detail) ?? detail.state
+    const prop = ['idle','done','merged','deployed'].includes(state) ? undefined : detail.desk
+    deskProp(r, x + 8, y + 30, prop)
+    floor.drawImage(sprite({ ...detail, state }, time), x + (prop ? 24 : 15), y + 6)
   }
   officeEvents(r, time, links)
 }
